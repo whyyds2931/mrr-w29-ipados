@@ -1,0 +1,21 @@
+[2J[01;01H[=3h[2J[01;01HBdsDxe: failed to load Boot0001 "UEFI Misc Device" from VenHw(93E34C7E-B50E-11DF-9223-2443DFD72085,00): Not Found
+BdsDxe: loading Boot0002 "UEFI Misc Device 2" from PciRoot(0x0)/Pci(0x3,0x0)
+BdsDxe: starting Boot0002 "UEFI Misc Device 2" from PciRoot(0x0)/Pci(0x3,0x0)
+LOADER: begin
+LOADER: LoadImage \EFI\UniXNU\DarwinBoot.efi: Success
+LOADER: ImageCodeType 0x3
+DARWINBOOT: loader v2 installed EL1
+LOADER: StartImage \EFI\UniXNU\DarwinBoot.efi: Success
+LOADER: LoadImage \EFI\UniXNU\UniXNU.efi: Success
+LOADER: ImageCodeType 0x1
+UNIXNU: UniXNU 0.1.0 starting as application, firmware EDK II rev 0x10000
+UNIXNU: config: loaded \EFI\UniXNU\unixnu.toml
+UNIXNU: config: 2 entries, 0 drivers, 0 dt patches, 0 acpi tables, 0 slices, 0 kits loaded, 0 skipped
+UNIXNU: ui: graphics 1280x800, scale 1, landscape layout, default theme
+UNIXNU: menu: shown 2 entries, default 0 'ipados', timeout 10000 ms, input yes, rotate 0 ms
+UNIXNU: menu: timeout, booting default 0
+UNIXNU: boot: entry 'ipados' (iPadOS 17.7.11)
+UNIXNU: xnu: handing off 0 staged kext(s) to loader
+DARWINBOOT: boot refused: Not Found; firmware retained
+UNIXNU: menu: entry 0 returned Not Found
+UNIXNU: menu: shown 2 entries, default 0 'ipados', timeout -1 ms, input yes, rotate 0 ms

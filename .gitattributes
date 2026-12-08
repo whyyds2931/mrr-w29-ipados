@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.sh   text eol=lf
+*.py   text eol=lf
+*.toml text eol=lf
+*.patch text eol=lf
+*.dbr  binary
+*.img  binary

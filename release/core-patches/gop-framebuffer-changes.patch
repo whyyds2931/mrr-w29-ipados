@@ -1,0 +1,29 @@
+diff --git a/NativeLegacyDisplay.cpp b/NativeLegacyDisplay.cpp
+index 822621d..435a53c 100644
+--- a/NativeLegacyDisplay.cpp
++++ b/NativeLegacyDisplay.cpp
+@@ -48,6 +48,7 @@ extern "C" void native_legacy_surface_rejected(uint64_t,uint64_t,uint32_t,uint32
+ extern "C" bool native_legacy_prepare_scanout(void);
+ extern "C" void native_legacy_transfer_observed(IOReturn,const void *,uint64_t);
+ extern "C" void native_legacy_copy_timing_observed(uint64_t ticks,uint64_t bytes);
++extern "C" void native_legacy_cache_observed(uint32_t requested,uint32_t actual) __attribute__((weak_import));
+ extern "C" void native_legacy_retirement_observed(IOService *);
+ // GPU hand-off (boot-arg fb-gpu=1): the frame is offered to the privileged GPU client instead of being copied; the swap retires when the
+ // client reports the GPU copy done (native_legacy_gpu_complete). A refused offer or a failed copy uses the CPU copy below and is counted.
+@@ -1011,7 +1012,15 @@ public:
+            !video.v_width || !video.v_height || video.v_depth!=32 || video.v_rotate ||
+            video.v_width>16384 || video.v_height>16384 || video.v_rowBytes<video.v_width*4 ||
+            video.v_rowBytes>UINT64_MAX/video.v_height)return false;
+-        IOMemoryMap *mapping=provider->mapDeviceMemoryWithIndex(0,kIOMapInhibitCache);
++        // RAM scanout, not display registers: Linux simplefb uses ioremap_wc
++        // for this buffer. Opt in per board; retain the device mapping fallback.
++        unsigned writeCombine=0;
++        PE_parse_boot_argn("fb-wc",&writeCombine,sizeof(writeCombine));
++        IOOptionBits cache=writeCombine==1?kIOMapWriteCombineCache:kIOMapInhibitCache;
++        IOMemoryMap *mapping=provider->mapDeviceMemoryWithIndex(0,cache);
++        if(!mapping && writeCombine==1)mapping=provider->mapDeviceMemoryWithIndex(0,kIOMapInhibitCache);
++        if(native_legacy_cache_observed)native_legacy_cache_observed((uint32_t)cache,
++            mapping?(uint32_t)(mapping->getMapOptions()&kIOMapCacheMask):0xffffffffu);
+         if(!mapping)return false;
+         bool valid=mapping->getVirtualAddress() && mapping->getPhysicalAddress()==video.v_baseAddr &&
+                    mapping->getLength()==video.v_rowBytes*video.v_height;

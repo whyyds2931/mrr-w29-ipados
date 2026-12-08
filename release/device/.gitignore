@@ -1,0 +1,8 @@
+/local.toml
+/out/
+/tree/
+/build/
+/.cache/
+*.img
+*.bin
+*.log

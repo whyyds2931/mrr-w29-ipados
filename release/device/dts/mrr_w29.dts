@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Huawei MatePad Pro 10.8 (2021), MRR-W29, SM8250-AC / kona.
+//
+// 取值来源：
+//   [E] Geekbench 同型号条目：1+3+4 三簇（1 @3.19 / 3 @2.42 / 4 @1.80），内存 7.54 GB 可用
+//       → 8 GiB 物理。
+//   [R] dby_w09 的板级写法（同为华为 kona 平板）：内存 reg 与 payload.dram_size 必须相等。
+//   [T] 未取证项：内存起始地址上限、reserved carveouts、各外设的 qupv3 引擎号与中断。
+//
+// 这份 DTS 只描述"首批 bring-up 需要的东西"：CPU、内存、UFS。
+// display / touch / gpu / pcie 全部保持 disabled，理由逐条写在文件末尾——
+// 静默省略会被 devicetree.py 当成"没这个硬件"，而带原因关闭才是可审计的。
+
+/dts-v1/;
+/include/ "sm8250.dtsi"
+
+/ {
+    model = "Huawei MatePad Pro 10.8 (2021)";
+    // [M] 真机 /proc/device-tree/compatible 原文（2026-11-29）：
+    //     huawei,mrr-w29-va \0 huawei,mrr-w29 \0 qcom,sm8250
+    //     原稿的 huawei,mrr_w29（下划线）是错的，已按真机改正。
+    compatible = "huawei,mrr-w29-va", "huawei,mrr-w29", "qcom,sm8250";
+
+    memory@80000000 {
+        device_type = "memory";
+        // 8 GiB 单 bank，起始 0x80000000。
+        // [M] 实测（2026-11-29）：
+        //   /proc/iomem 最高一段 c0000000-27fffffff → 上界 0x280000000、基址 0x80000000。
+        //   memory@80000000/reg 是【三段】：0x80000000+0x3BB00000、0xC0000000+0xC0000000、
+        //   0x180000000+0x100000000，中间 0xBBB00000-0xBFFFFFFF 是约 69 MiB 固件洞。
+        // ADT 交接（scripts/unixnu/devicetree.py）只接受一个连续 reg，且要与
+        // payload.dram_size 逐值相等，所以这里写成一整块 0x2_00000000；
+        // 洞与 0x9C000000 的 GOP 帧缓冲的规避手段见 docs/07 与 docs/04。
+        reg = <0 0x80000000 2 0x00000000>;
+    };
+};
+
+// 八核全开：4×A55 + 3×A77 + 1×A77（三硬件簇）。
+&cpu0 { status = "okay"; };
+&cpu1 { status = "okay"; };
+&cpu2 { status = "okay"; };
+&cpu3 { status = "okay"; };
+&cpu4 { status = "okay"; };
+&cpu5 { status = "okay"; };
+&cpu6 { status = "okay"; };
+&cpu7 { status = "okay"; };
+
+/* 簇类型标签：只在 native-smp-type-clusters.patch 同时生效时才合法。
+ * 该补丁只支持两个逻辑簇（MAX_CPU_CLUSTERS 的栈数组按这个尺寸分配），所以 1+3+4 必须
+ * 压成 E(0..3) + P(4..7)。这是 bring-up 妥协，不是本板真实拓扑——真拓扑是 3 簇，
+ * 压平会损失 prime/gold 的跨簇迁移精度，但不会崩。
+ * dby_w09（同为 kona）用的是同一套写法，记录在它的 dts 注释里。 */
+&cpu0 { unixnu,cluster-type = "E"; };
+&cpu1 { unixnu,cluster-type = "E"; };
+&cpu2 { unixnu,cluster-type = "E"; };
+&cpu3 { unixnu,cluster-type = "E"; };
+&cpu4 { unixnu,cluster-type = "P"; };
+&cpu5 { unixnu,cluster-type = "P"; };
+&cpu6 { unixnu,cluster-type = "P"; };
+&cpu7 { unixnu,cluster-type = "P"; };
+
+// 存储：根卷在 UFS 上，所以 host controller 和 QMP PHY 是首批必须打开的两个外设。
+&ufs { status = "okay"; };
+&ufsphy { status = "okay"; };
+
+// ---------------------------------------------------------------------------
+// 未启用的节点及原因（每条都要在 porting.toml 对应 area 里能查到）。
+// 2026-11-29 之后，多数外设的"地址不知道"这一条已经不成立了，剩下的理由是组件缺位或时序缺数据：
+//
+//   gpu / gmu / gpu_smmu —— Adreno 650 在组件目录里没有覆盖（SM8250 的 config 明写
+//                            # CONFIG_XNU_NATIVE_ADRENO is not set）。显示先走 GOP。
+//                            基址已知：gpu@3d00000 / gmu@3d6a000 / iommu@3da0000。
+//   qupv3 / i2c          —— 引擎号与基址已取证：触摸在 geniqup@ac0000 的 i2c@a94000（0xA94000）
+//                            上、地址 0x5D（goodix,gtx8）；背光 RT8555 在同一条 geniqup 的
+//                            i2c@a8c000（0xA8C000）上、地址 0x31（enable GPIO10）；四颗 AW88261 在
+//                            geniqup@9c0000 的 i2c@98c000（0x98C000）上、地址 0x30-0x33。
+//                            仍然关闭的原因只剩一条：XNU 侧没有对应组件（Goodix 触摸、
+//                            RT8555 之外的背光链、AW88261 的 audio 路径），打开 DT 节点并不会
+//                            让它们被 XNU 驱动——XNU 驱动是按 ADT/personality 匹配、静态链入的。
+//   display / dsi        —— 面板是 auo,otm1901a-mrr-w29（AUO OTM1901A，华为定制），
+//                            1600×2560（fb0 modes 实测 U:1600x2560p-0），双 DSI 链路
+//                            （dsi@ae94000 带 qcom,dual-dsi-mode，另有 dsi@ae96000），
+//                            reset = GPIO 75 高有效。缺的只有一件事：**面板时序不在设备树里**，
+//                            它写在内核面板驱动源码中，当前设备上没有完整源码树，需要从
+//                            建这颗内核的源码仓取 h/v porch、clock、lane 参数。
+//                            在此之前显示继续走 GopFramebuffer + legacy 后端。
+//   pcie0 / pcie1        —— QCA6390（Wi-Fi/BT）枚举是后续阶段；基址 0x1C00000 已知。
+// ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// 已取证的外设事实（仅供人读；不写成节点，避免引用主线上不存在的 supply phandle 而让 dtc 失败）
+//
+//   UFS      ufshc@1d84000 (0x1D84000) + phy@1d87000 (0x1D87000)
+//            SMMU stream：0x0E0、0x4E0（apps SMMU 0x15000000，iommu group 8）
+//   I2C      geniqup@9c0000/i2c@98c000  → AW88262 ×4 @0x30/0x31/0x32/0x33
+//            geniqup@9c0000/i2c@988000  → RT8555 #1 @0x31，enable = GPIO 154（高有效），10 位亮度 0..910
+//            geniqup@ac0000/i2c@a8c000  → RT8555 #0 @0x31，enable = GPIO 10（高有效），10 位亮度 0..910
+//            geniqup@ac0000/i2c@a94000  → GT7382 @0x5D，reset = GPIO 38（ACTIVE_LOW），
+//                                          IRQ = GPIO 39（EDGE_FALLING），面板尺寸 1600×2560
+//   DSI      dsi@ae94000 + phy@ae94400（master），dsi@ae96000 + phy@ae96400（slave）
+//            panel@0 = auo,otm1901a-mrr-w29，reset = GPIO 75（ACTIVE_HIGH，保持释放、不要脉冲）
+//            模式 1600x2560@60：pixel clock 322,884,480；htotal 2014（hfp168/hsw84/hbp162，
+//            双链路合计，单链路减半）；vtotal 2672（vfp16/vpw80/vbp16）；4 lane x 2 link、
+//            RGB888、VIDEO_BURST+LPM。完整参数与 PHY 寄存器见 docs/08-显示链路-otm1901a.md
+//   FB       /chosen/framebuffer@9c000000 —— GOP 帧缓冲落在 0x9C000000
+//   Audio    codec@3370000、soundwire@3210000/3230000/3250000、rxmacro@3200000、txmacro@3220000
+// ---------------------------------------------------------------------------

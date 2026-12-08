@@ -1,0 +1,10 @@
+unixnu: on Linux the kernel step uses the toolchain of scripts/linux/setup-toolchain.py; --skip-setup and seed-data-grow need macOS hdiutil
+== submodules /home/whyyds/ipados-research/repos/UniXNU
+== submodules: drivers/RamBlock has local changes, not updated
+== tree /home/whyyds/ipados-research/repos/UniXNU/out/mrr-w29/ipados-17.7.11-21H461/mrr_w29/tree
+== payload
+== kernel args: -v serial=3 debug=0x14e -enable_kprintf_spam qcom-usb-debug=1 qcom-usb-ctl=1 native-ufs-root=1 sheng-pmgr=2 native-ufs-stream=0xe0 native-ufs-stream2=0x4e0 offline-mobile-graphics-load=1 offline-legacy-register=1 offline-legacy-gop=1 offline-legacy-validate=1 offline-legacy-unit-scale=2 offline-legacy-pm=1 offline-legacy-transfer=1 offline-legacy-cpu-present=1 offline-legacy-phase=4 offline-mobile-graphics-client=1 offline-key-events=1 sheng-aks=1 mrr-bl=1 mrr-touch=1 boot-progress=2 boot-diag-resume=15 sheng-build-tag=mrr-r29 ram-data-volatile-mib=1024 sheng-smp=1 armcpu-spi-ipi=1 armcpu-self-ipi=1 -apfs_shared_datavolume panic_on_crash_disabled=1
++ python3 /home/whyyds/ipados-research/repos/UniXNU/out/mrr-w29/ipados-17.7.11-21H461/mrr_w29/tree/scripts/patch-xnu-entry-probe.py /home/whyyds/ipados-research/repos/UniXNU/out/mrr-w29/ipados-17.7.11-21H461/mrr_w29/payload/stage/EFI/UniXNU/Payloads/kernel.macho --panic-screen --no-reset
++ /usr/bin/dtc -I dts -O dtb -o /home/whyyds/ipados-research/repos/UniXNU/out/mrr-w29/ipados-17.7.11-21H461/mrr_w29/device-tree/hardware.dtb -i /home/whyyds/ipados-research/repos/UniXNU/out/feeds/UniXNU-sm8250-common-e8b46722/dts /home/whyyds/ipados-research/repos/UniXNU-mrr_w29/dts/mrr_w29.dts
+== payload: /home/whyyds/ipados-research/repos/UniXNU/out/mrr-w29/ipados-17.7.11-21H461/mrr_w29/payload/payload.img (208 MiB)
+== next: run ./unixnu bootimg to pack this payload into the boot image

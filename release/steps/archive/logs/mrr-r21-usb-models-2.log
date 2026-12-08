@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "/home/whyyds/ipados-research/repos/UniXNU-mrr_w29/package/QcomXnuUsbDebug/tests/check.py", line 131, in <module>
+    main()
+  File "/home/whyyds/ipados-research/repos/UniXNU-mrr_w29/package/QcomXnuUsbDebug/tests/check.py", line 39, in main
+    checks['generic-dwc3'] = run([exe])
+                             ^^^^^^^^^^
+  File "/home/whyyds/ipados-research/repos/UniXNU-mrr_w29/package/QcomXnuUsbDebug/tests/check.py", line 17, in run
+    raise RuntimeError(' '.join(map(str, argv)) + '\n' + r.stdout + r.stderr)
+RuntimeError: /home/whyyds/ipados-research/.cache/mrr-r21-usb-models-2/generic-dwc3
+

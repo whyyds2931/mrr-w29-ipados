@@ -1,0 +1,35 @@
+{
+  "image_sha256": "87a062cdba9cca66cfe2ed19b28546aeda3003e54469d2dfc5e67763498a30bd",
+  "capture": "H:\\matepad-linux\\port\\MRR-W29-iPadOS\\.scratch\\mrr-live-20261205-111329",
+  "raw_sha256": "3e4d0b9d87b65a4cc57f33159c720abc2ab657bf476311fdc1907755276e1702",
+  "bytes": 460111,
+  "basic_gpu_pass": true,
+  "last_presentation": {
+    "frames": 1,
+    "failures": 0,
+    "result": 0,
+    "verified": 1,
+    "mismatch_rows": 0,
+    "last_ms": 2442,
+    "average_ms": 2442,
+    "dependency_wait_ms": 0,
+    "vector_check": 1,
+    "vector_frames": 1
+  },
+  "last_handoff": [
+    1,
+    2,
+    1,
+    3,
+    3,
+    0,
+    0
+  ],
+  "last_touch": [
+    4,
+    2,
+    0,
+    1
+  ],
+  "performance_improvement_verified": false
+}

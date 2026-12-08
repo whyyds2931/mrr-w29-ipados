@@ -1,0 +1,37 @@
+[
+  {
+    "step": "preflight",
+    "serial_number": "UDT6R21714000933",
+    "product": "kona",
+    "partition_size_preload": "0x57800000",
+    "partition_bytes": 1467858944,
+    "image_bytes": 218103808,
+    "image_sha256": "b028c3578a7634a29e77c6d142e6cbc615d4291420f093357f73b5244a778911",
+    "sha256_match": true,
+    "args_with_runtime_max": 925,
+    "result": "pass"
+  },
+  {
+    "step": "flash preload",
+    "command": "fastboot -s UDT6R21714000933 flash preload payload-mrr-w29-a650-metal-reference-r43-pace.img",
+    "stdout": [
+      "Sending 'preload' (212992 KB)                      OKAY [  4.568s]",
+      "Writing 'preload'                                  OKAY [  1.372s]",
+      "Finished. Total time: 6.073s"
+    ],
+    "returncode": 0,
+    "result": "pass"
+  },
+  {
+    "step": "reboot",
+    "command": "fastboot -s UDT6R21714000933 reboot",
+    "stdout": ["Rebooting                                          OKAY [  0.000s]"],
+    "returncode": 0,
+    "result": "pass"
+  },
+  {
+    "changed_scope": "boot args only (+vsync=60, tag mrr-r43-pace)",
+    "unchanged": ["kernel sha256", "ADT", "GPU addon", "owner trust", "FAT/EFI/menu"],
+    "fallback": "r41 kernel copy retained; r42 payload still on disk"
+  }
+]

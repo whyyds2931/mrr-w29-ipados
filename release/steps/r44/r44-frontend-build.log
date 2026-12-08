@@ -1,0 +1,35 @@
+/home/whyyds/ipados-research/reference-r42/UniXNU/drivers/AdrenoMetal/shaders/smoke_fill.comp
+/home/whyyds/ipados-research/reference-r42/UniXNU/drivers/AdrenoMetal/shaders/smoke_swap.vert
+/home/whyyds/ipados-research/reference-r42/UniXNU/drivers/AdrenoMetal/shaders/smoke_swap_fetch.frag
+/home/whyyds/ipados-research/reference-r42/UniXNU/drivers/AdrenoMetal/shaders/smoke_triangle.frag
+/home/whyyds/ipados-research/reference-r42/UniXNU/drivers/AdrenoMetal/shaders/smoke_triangle.vert
+PASS: smoke shaders compiled and validated -> /home/whyyds/ipados-research/reference-r42/UniXNU/build/turnip-smoke/NativeTurnipShaders.h
+PASS: native Metal bridge static library for ios (256200352 bytes); translator 555b13d57e09
+ld64.lld: warning: Option `-ios_version_min' is not yet implemented. Stay tuned...
+[cctools-port]: generating fake signature for '/home/whyyds/ipados-research/reference-r42/UniXNU/build/adreno-metal-plugin/NativeAdrenoMetal.bundle/NativeAdrenoMetal.strip'
+[cctools-port]: generating fake signature for '/home/whyyds/ipados-research/reference-r42/UniXNU/build/adreno-metal-plugin/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib.strip'
+/home/whyyds/ipados-research/reference-r42/UniXNU/build/adreno-metal-plugin/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib: 5571 weak flat-namespace imports bound to the image
+signing /home/whyyds/ipados-research/reference-r42/UniXNU/build/adreno-metal-plugin/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib in place
+signing /home/whyyds/ipados-research/reference-r42/UniXNU/build/adreno-metal-plugin/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib as a Mach-O binary
+parsing Mach-O
+writing Mach-O to /home/whyyds/ipados-research/reference-r42/UniXNU/build/adreno-metal-plugin/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib
+signing /home/whyyds/ipados-research/reference-r42/UniXNU/build/adreno-metal-plugin/NativeAdrenoMetal.bundle in place
+signing bundle at /home/whyyds/ipados-research/reference-r42/UniXNU/build/adreno-metal-plugin/NativeAdrenoMetal.bundle
+signing bundle at /home/whyyds/ipados-research/reference-r42/UniXNU/build/adreno-metal-plugin/NativeAdrenoMetal.bundle into /home/whyyds/ipados-research/reference-r42/UniXNU/build/adreno-metal-plugin/NativeAdrenoMetal.bundle
+signing Mach-O file libvulkan_freedreno.dylib
+signing main executable NativeAdrenoMetal
+ld64.lld: warning: Option `-ios_version_min' is not yet implemented. Stay tuned...
+setting entitlements XML for main signing target from path /home/whyyds/ipados-research/reference-r42/UniXNU/build/adreno-metal-plugin/adrenoprobed-entitlements.plist
+signing /home/whyyds/ipados-research/reference-r42/UniXNU/build/adreno-metal-plugin/adrenoprobed in place
+signing /home/whyyds/ipados-research/reference-r42/UniXNU/build/adreno-metal-plugin/adrenoprobed as a Mach-O binary
+parsing Mach-O
+writing Mach-O to /home/whyyds/ipados-research/reference-r42/UniXNU/build/adreno-metal-plugin/adrenoprobed
+PASS: Adreno plugin bundle and probe daemon built and 4K-signed, CDHashes 6d4fc8bcdcc6a8e8ef83747e373d422f335cd7d8 6b59d7aee70d92ce7f7fe4fb8de22dd1379a7be2 da8417503c80db8a77fb33a1384b9b6a225ae357
+PASS: owner trust bundle (own module + both original modules) 0cb5e5825feb47cd2369f87271e9877522ffb9166f346bee8cc3486bed1ba3ac
+644        622 addons/NativeAdrenoMetal.bundle/Info.plist
+755   22236112 addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal
+644       2256 addons/NativeAdrenoMetal.bundle/_CodeSignature/CodeResources
+644       2642 addons/NativeAdrenoMetal.bundle/gpu-build.json
+755   17315936 addons/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib
+644          2 addons/NativeAdrenoMetal.publish
+/home/whyyds/ipados-research/reference-r42/UniXNU/build/adreno-metal-plugin/mrr-r44-metal.gpuaddon: 6 files, 13738816 bytes

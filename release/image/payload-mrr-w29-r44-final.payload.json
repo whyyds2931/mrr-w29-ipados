@@ -1,0 +1,72 @@
+{
+  "kernel_sha256": "a881041d645ea012ac058fdc7e9f69e988ff353323dd7af4ffcbaa7393851441",
+  "payload_kernel_sha256": "dc0ec800bec97a4c6e801ceadb19825e30998c44862d8261ca98894d816cb2de",
+  "adt_sha256": "3840af88f8f4424d9a25b7e94779c0024f767b7300ee9eca003f452082a55303",
+  "kernel_args": "-v serial=3 debug=0x14e -enable_kprintf_spam qcom-usb-debug=1 qcom-usb-ctl=1 native-ufs-root=1 sheng-pmgr=2 native-ufs-stream=0xe0 native-ufs-stream2=0x4e0 offline-mobile-graphics-load=1 offline-legacy-register=1 offline-legacy-gop=1 offline-legacy-validate=1 offline-legacy-unit-scale=2 offline-legacy-pm=1 offline-legacy-transfer=1 offline-legacy-cpu-present=1 offline-legacy-phase=4 offline-mobile-graphics-client=1 offline-key-events=1 sheng-aks=1 mrr-bl=1 mrr-touch=1 pipa-gpu=12 pipa-gpu-perf=7 pipa-ddr-vote=0 fb-wc=1 gpu-addon=1 fb-gpu=1 boot-progress=2 boot-diag-resume=15 sheng-build-tag=mrr-r44-scanout mrr-uefi-diag=1 ram-data-volatile-mib=1024 sheng-smp=1 armcpu-spi-ipi=1 armcpu-self-ipi=1 -apfs_shared_datavolume panic_on_crash_disabled=1 diag=1 vsync=60",
+  "trust_cache_sha256": "0cb5e5825feb47cd2369f87271e9877522ffb9166f346bee8cc3486bed1ba3ac",
+  "gpu_addon_sha256": "6e6bfaf90e4006db4514203ff636f1eb8079329ca983e3893aeb3c98c6392614",
+  "data_ramdisk_sha256": "16975fb5fc39b2d99922d0a426ca219708c2b8c4a709f5bd26eac6e30a0bf946",
+  "skip_setup": false,
+  "panic_screen": true,
+  "payload_sha256": "87a062cdba9cca66cfe2ed19b28546aeda3003e54469d2dfc5e67763498a30bd",
+  "payload_bytes": 218103808,
+  "hardware_tested": false,
+  "r42_reference_inputs": {
+    "root": "/home/whyyds/ipados-research/reference-r42/UniXNU",
+    "kernel_reused": "r41",
+    "mesa_pin": "85fda3b36405bcaea8bffc64aa4f2651dc90770d",
+    "mesa_patches": [
+      "patches/mesa/freedreno-tools-nir.patch",
+      "patches/mesa/ir3-darwin-build-id.patch",
+      "patches/mesa/ir3-portable-asm-roundtrip.patch",
+      "patches/mesa/offline-adreno-compiler-probe.patch",
+      "patches/mesa/turnip-darwin-kmd.patch",
+      "patches/mesa/turnip-graphics-cache-feedback.patch",
+      "patches/mesa/turnip-empty-scissor.patch",
+      "patches/mesa/turnip-builtin-shader-pack.patch",
+      "patches/mesa/turnip-host-import-images.patch",
+      "patches/mesa/turnip-render-mode-for-attachment-memory.patch",
+      "patches/mesa/turnip-gmem-mutable-swap.patch",
+      "patches/mesa/turnip-current-queue-priorities.patch",
+      "patches/mesa/turnip-frame-diagnostics.patch",
+      "patches/mesa/turnip-transient-attachments-in-gmem.patch",
+      "patches/mesa/turnip-gmem-swap-trace.patch",
+      "patches/mesa/turnip-thread-render-mode.patch",
+      "patches/mesa/turnip-gmem-memory-side-swap.patch",
+      "patches/mesa/turnip-darwin-submit-cuts.patch",
+      "patches/mesa/turnip-render-mode-turns.patch",
+      "patches/mesa/turnip-darwin-bo-retire-safe.patch"
+    ],
+    "host_recipe_files": {
+      "scripts/build-turnip-darwin.py": "a4e98affddf50faeba75b29e0c32dbc7c54db91dc127a36d0476d1f8c98876e8",
+      "scripts/build-adreno-metal-plugin.py": "1d691dc9c54cd8a663e2fffbd2bde625a975e85270ac46f91e0f4d3e926bb953",
+      "scripts/build-adreno-metal-bridge.py": "dcae1213c44886dadb45618562a15f42bd80c52e2391e610201de298108177e2",
+      "scripts/gen-turnip-smoke-shaders.py": "2369eb6f96360bd3d1358b3c59d8c22b84dbce60807acc3b4b20f089a843067d",
+      "scripts/make-owner-trust-bundle.py": "be22507e1745e31f85cef1d917fc1a8a664a51d9b2a7c53944072d0cb6ed148e"
+    },
+    "abi_headers": {
+      "NativeAdrenoABI.h": "d1c8a27d6e61787073c2c56a779ff4d5c43d86f2d23ac0c0fba0368af8dcdeae",
+      "NativeAdrenoClient.h": "ac6a35c5b2e3080655cdf41870f0d0551d0961b773192f7adf2effe283f5e7aa"
+    },
+    "gop_wire_header_sha256": "c2dc30e003045211fb6107ad783f750ce41ca1906738a1c899e7dc7b980829d0",
+    "plugin_worktree_diff_sha256": "fdcf5ce70fa8336d210d7c5cef52499140175e55399b764162db50c61ceea67a",
+    "mrr_failure_header_sha256": "2c163cc05ef483c04909235e9a0f87ae4f58a76968d4fb5af0a9d88fa8028172"
+  },
+  "r42_source_root": "/home/whyyds/ipados-research/reference-r42/UniXNU",
+  "r42_preserved_payload_image": "/mnt/h/matepad-linux/out/ipados-r1/payload-mrr-w29-a650-metal-global32-r41-diag.img",
+  "r43_basis": "r42 image unchanged except boot arguments: vsync=60 added (display refresh tick)",
+  "r43_display_tick": {
+    "boot_arg": "vsync=60",
+    "source": "drivers/GopFramebuffer/NativeLegacyDisplay.cpp"
+  },
+  "r44_sources": {
+    "drivers/AdrenoMetal/GpuScanoutPresenter.h": "ddb54533706356e3fad4b95c760babd4a68cc35b2a7ebfe770a4f043e48e0a0c",
+    "drivers/AdrenoMetal/GpuScanoutClient.h": "6b944c6b0679ffd3046eb7b8c95ecf64dce017fb41c0eb53286af509ce2b4cea",
+    "drivers/AdrenoMetal/NativeMetalBridgePhase.h": "8a72f020131cb996dd6288e03b84d8221495a4f8583279e811c679ba8abeeca8",
+    "drivers/AdrenoMetal/shaders/scanout_opaque4.ll": "6afddfa415a95db4c4855ea66175987f54b315b2a4b38b19c6eebc3464a9b54e",
+    "scripts/gen-scanout-opaque4.py": "06869a041e03b5896e7dd1628ce5f0a6fe5ef7f677762a33e68f4a3105bfd2fd",
+    "scripts/build-adreno-metal-plugin.py": "651757bf5f236f7522a2ea3caabcdf34f104d9abc3abc487ee58f0e0d6fa0c06"
+  },
+  "r44_air_sha256": "69e883e08f80f1ec0c9dc51f1eb90ec3725fe19dc9ef5fa2bac68403a3347062",
+  "r44_preserved_source_image": "/mnt/h/matepad-linux/out/ipados-r1/payload-mrr-w29-a650-metal-reference-r43-pace.img"
+}

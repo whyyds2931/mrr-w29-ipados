@@ -1,0 +1,30 @@
+# 本板的源钉选。Apple 参考源（xnu/libplatform/libdispatch/edk2/libpthread/corecrypto/
+# IOStorageFamily）由基础仓 feeds.toml 钉住，这里不重复。
+# 机器相关路径永不写进本文件；本机覆盖走被忽略的 local.toml。
+
+# SM8250 / kona 共享硬件描述：dts/sm8250.dtsi、configs/sm8250.config、patches/xnu/series。
+# 与 dby_w09、alioth 同一条 commit：a6e7e36 比更早的钉选多了两样本板必需、且只能由
+# SoC 层拥有的补丁（native-smp-secondary、native-smp-type-clusters）。
+[[source]]
+name = "sm8250"
+kind = "soc"
+git = "https://github.com/FFT-infra/UniXNU-sm8250-common"
+commit = "a6e7e36caab58f5b9a5625dbdb8da2bf290fa5cc"
+
+# 官方目录的 ShengUfs 是 SM8550 范围（clocks/SMMU 写死 SM8550）。本板要的是同一驱动里
+# 带 SM8250 stream（0x0e0/0x4e0）与 qcom,sm8250-ufshc 匹配的那一支。
+# 目录 ID 不变、只换源——dby_w09 与 alioth 都是这么钉的。
+[[source]]
+name = "ShengUfs"
+kind = "driver"
+git = "https://github.com/FFT-infra/NativeUfs-alioth"
+commit = "ab5405905a1892da03a9a53e0fa3dcd255d04055"
+
+# ArmCpu：目录默认钉的 9066b53 把每个核都登记成启动簇类型、且从不调
+# ml_cpu_init_completed()，dts 里的 unixnu,cluster-type 到不了 processor 注册，
+# Edge 调度器不建跨簇 edge（表现是"非常卡"）。a9c4585 修好了这两点。
+[[source]]
+name = "ArmCpu"
+kind = "driver"
+git = "https://github.com/xVanTuring/ArmCpu"
+commit = "a9c4585dbb1b75b8594dd0ae54962cc59969d98f"

@@ -1,0 +1,8 @@
+{
+  "drivers/AdrenoMetal/GpuScanoutPresenter.h": "ddb54533706356e3fad4b95c760babd4a68cc35b2a7ebfe770a4f043e48e0a0c",
+  "drivers/AdrenoMetal/GpuScanoutClient.h": "6b944c6b0679ffd3046eb7b8c95ecf64dce017fb41c0eb53286af509ce2b4cea",
+  "drivers/AdrenoMetal/NativeMetalBridgePhase.h": "8a72f020131cb996dd6288e03b84d8221495a4f8583279e811c679ba8abeeca8",
+  "drivers/AdrenoMetal/shaders/scanout_opaque4.ll": "6afddfa415a95db4c4855ea66175987f54b315b2a4b38b19c6eebc3464a9b54e",
+  "scripts/gen-scanout-opaque4.py": "06869a041e03b5896e7dd1628ce5f0a6fe5ef7f677762a33e68f4a3105bfd2fd",
+  "scripts/build-adreno-metal-plugin.py": "651757bf5f236f7522a2ea3caabcdf34f104d9abc3abc487ee58f0e0d6fa0c06"
+}

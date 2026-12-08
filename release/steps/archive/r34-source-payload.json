@@ -1,0 +1,14 @@
+{
+  "kernel_sha256": "bf315613c56fb24776c331871352fd7aa056dc26f94ed5e9cb305bbd846f50d7",
+  "payload_kernel_sha256": "f74693126e36ac055b81d4a7e0126aa1042f67dcbc68b1bad777e7d8a28bad3b",
+  "adt_sha256": "3c45d1b5ec3af0cd7356b22958322ab9fca32a12ed907f49c41e22211529e418",
+  "kernel_args": "-v serial=3 debug=0x14e -enable_kprintf_spam qcom-usb-debug=1 qcom-usb-ctl=1 native-ufs-root=1 sheng-pmgr=2 native-ufs-stream=0xe0 native-ufs-stream2=0x4e0 offline-mobile-graphics-load=1 offline-legacy-register=1 offline-legacy-gop=1 offline-legacy-validate=1 offline-legacy-unit-scale=2 offline-legacy-pm=1 offline-legacy-transfer=1 offline-legacy-cpu-present=1 offline-legacy-phase=4 offline-mobile-graphics-client=1 offline-key-events=1 sheng-aks=1 mrr-bl=1 mrr-touch=1 pipa-gpu=12 pipa-gpu-perf=7 pipa-ddr-vote=0 fb-wc=1 gpu-addon=1 fb-gpu=1 boot-progress=2 boot-diag-resume=15 sheng-build-tag=mrr-r34-a650-metal mrr-uefi-diag=1 ram-data-volatile-mib=1024 sheng-smp=1 armcpu-spi-ipi=1 armcpu-self-ipi=1 -apfs_shared_datavolume panic_on_crash_disabled=1",
+  "trust_cache_sha256": "775f73fc31d86eda83c78c10b4111436d31c493f99eb9c271c025e753b8e7d5c",
+  "gpu_addon_sha256": "3c3e571881e52d215791704dc286d8b1dbae336fa901b2e25f4c57a38e407ed0",
+  "data_ramdisk_sha256": "16975fb5fc39b2d99922d0a426ca219708c2b8c4a709f5bd26eac6e30a0bf946",
+  "skip_setup": false,
+  "panic_screen": true,
+  "payload_sha256": "c329b29be37d44fbebd5549b3c68639abb16ef501b434c58b11f45ffcc24f806",
+  "payload_bytes": 218103808,
+  "hardware_tested": false
+}

@@ -1,0 +1,89 @@
+# MRR-W29（华为 MatePad Pro 10.8 2021，SM8250-AC / kona）内核配置。
+#
+# STATUS = 理论移植骨架。写在这里的每一项都只保留"SM8250 平台 + 首批 bring-up 必需"的
+# 开关；dby_w09 的完整配置（VERIFIED_ROOT_PROBE / OWNER_* / NATIVE_RAM_BLOCK /
+# BOOT_PROGRESS / QCOM_USB_DEBUG / LEGACY_DISPLAY …）把注释和理由一起搬过来，但先不打开——
+# 那些开关各自依赖一份只有真机才能产生的取证产物（bindings.json、种子、审计记录），
+# 现在打开只会让构建门在半路报错，掩盖真正缺的东西。
+#
+# 顺序规则：defconfig 后写覆盖先写。因此"先开、后关、再开"的写法会误伤自己，
+# 每个被关掉的项只出现一次。
+
+# ---------------------------------------------------------------------------
+# 1. 平台与 CPU（AArch64 通用，所有设备都需要）
+# ---------------------------------------------------------------------------
+CONFIG_XNU_ARM_DT_PLATFORM=y
+CONFIG_XNU_ARMCPU=y
+CONFIG_XNU_NATIVE_ARCH_TIMER=y
+# Kryo 585（SM8250-AC）是 ARMv8.2 带 PAN，必须开：关着时 copyio 不执行 msr pan,#0，
+# 第一次内核访问用户页就吃 PAN 权限故障，在 __bcopyin 里死循环。
+CONFIG_XNU_NATIVE_PAN=y
+
+# ---------------------------------------------------------------------------
+# 2. 存储（UFS）
+# ---------------------------------------------------------------------------
+# UFS：只读硬件取证阶段已结束（probe=10 拿过 bring-up/capacity/SHNGROOT 证据），
+# 现在按下面的 VERIFIED_ROOT_PROBE 走根设备发布。
+CONFIG_XNU_NATIVE_UFS=y
+CONFIG_XNU_VERIFIED_ROOT_PROBE=y
+CONFIG_XNU_NATIVE_VIRTIO_BLOCK=y
+CONFIG_XNU_OWNER_ROOT_AUDIT=y
+CONFIG_XNU_OWNER_ROOT_TRUST=y
+CONFIG_XNU_OWNER_CACHE_MOUNT=y
+CONFIG_XNU_OWNER_CACHE_STARTUP=y
+CONFIG_XNU_OWNER_BOOT_MANIFEST=y
+CONFIG_XNU_OWNER_UNION_SYSTEMOS=y
+CONFIG_XNU_SHENG_PMGR=y
+CONFIG_XNU_NATIVE_RAM_BLOCK=y
+# Public 21H461 seed from zhyukun/miro-data-seed, commit b00f76cf:
+# DBRDISK1 logical 8 GiB, observed APFS UUID below. r23 USB captured repeated
+# cryptexd mkdirat ENOSPC with the old 32-MiB seed. Explicit bounded volatile
+# RamBlock mode enables lazy writes without opening any persistent store.
+CONFIG_XNU_OWNER_DATA_MOUNT=y
+CONFIG_XNU_OWNER_DATA_VOLUME_UUID="04E7E14D-FAA4-4C36-95CA-75390B9BC0FE"
+
+# ---------------------------------------------------------------------------
+# 3. 密码学与信任（UniXNU 通用）
+# ---------------------------------------------------------------------------
+# NativeAES 是 NATIVE_VIRTIO_BLOCK / NATIVE_RAM_BLOCK 的硬前置（XNU_NATIVE_AES=1），
+# 现在虽未开这两个块设备，先按 dby/alioth 的基线保留，切 root 那一轮不用再改配置。
+CONFIG_XNU_NATIVE_AES=y
+CONFIG_XNU_TRUST_CACHE_RUNTIME=y
+CONFIG_XNU_NATIVE_CS_HASH_CACHE=y
+CONFIG_XNU_SOURCE_CORECRYPTO14=y
+CONFIG_XNU_SOURCE_PTHREAD=y
+CONFIG_XNU_CRYPTO_BOOTSTRAP="prelinked"
+
+# ---------------------------------------------------------------------------
+# 4. 显示（legacy GOP 后端）
+# ---------------------------------------------------------------------------
+# MatePad 11 已验收的 GOP legacy 路径；MRR 复用通用 framebuffer/KeyStore probe，
+# 仅背光部分换成本板双 RT8555 实现。没有这个开关时下面的 offline-legacy-* 参数没有生产者。
+CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y
+CONFIG_XNU_DT_PANIC_REGION=y
+
+# Qualcomm SM8250 Adreno 650.  The archive is the MRR port of the A650 probe,
+# GMU/HFI, PM4 and SMMU kits, using this tablet's Linux firmware.  The first
+# runtime profile is pipa-gpu=3 (CX + GPU SMMU clocks); command submission and
+# Metal discovery remain opt-in until the MRR display path has evidence.
+CONFIG_XNU_NATIVE_ADRENO=y
+
+# ---------------------------------------------------------------------------
+# 5. 明确关闭、且写清原因（避免"看起来像忘了"）
+# ---------------------------------------------------------------------------
+# CONFIG_XNU_NATIVE_MOBILE_DISPLAY is not set  # 面板 DSI 时序未取证
+# （已移除 SHENG_PMGR 的 is-not-set 行：本轮切 root，已在上方打开。）
+# r19: continuous process/exit/frame evidence for the Apple-logo stall, no reset probes.
+CONFIG_XNU_BOOT_PROGRESS=y
+# DWC3 device/CDC；init 失败返回 0，不阻塞启动
+CONFIG_XNU_QCOM_USB_DEBUG=y
+
+# 探针阶段不启用 mock 文件系统夹具：它自己的 fixture 归档本板没有产出。
+# CONFIG_XNU_SOURCE_MOCKFS is not set
+
+# 静态内核链接会拒绝未定义的 weak_import；LinkStubs.c 提供 probe 阶段的零值定义。
+CONFIG_XNU_EXTRA_LD_ARCHIVES="{tree}/build/link-stubs/libLinkStubs.a {tree}/build/qcom-usb-debug/libQcomXnuUsbDebug.a"
+
+# 双卷（OS + SystemOS）verified-root policy bundle 与 virtio 块驱动归档。
+CONFIG_XNU_VERIFIED_ROOT_ARCHIVE="{tree}/build/verified-root-os-xnu-bundle/libVerifiedRootProbe.a"
+CONFIG_XNU_NATIVE_VIRTIO_BLOCK_ARCHIVE="{tree}/build/virtio-mmio-block-verified-bundle/libVirtioMmioBlock.a"

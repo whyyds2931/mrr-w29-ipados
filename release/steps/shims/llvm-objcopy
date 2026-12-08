@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Minimal llvm-objcopy shim implementing the two MachO edits UniXNU late-archives need."""
+import struct, sys, subprocess
+from pathlib import Path
+
+def parse_args(argv):
+    remove, globalize, src, dst = [], [], None, None
+    for a in argv:
+        if a.startswith('--remove-section='): remove.append(a.split('=',1)[1])
+        elif a.startswith('--globalize-symbol='): globalize.append(a.split('=',1)[1])
+        elif a.startswith('-'): pass
+        elif src is None: src = a
+        else: dst = a
+    return remove, globalize, Path(src) if src else None, Path(dst) if dst else None
+
+def is_arm64_macho(data):
+    if len(data) < 32: return False
+    magic, cpu, subtype = struct.unpack_from('<III', data, 0)
+    return (magic, cpu, subtype) == (0xfeedfacf, 0x100000c, 0)
+
+def patch(data, remove, globalize):
+    count, size = struct.unpack_from('<II', data, 16)
+    off, symtab, seg_sections = 32, None, []
+    for _ in range(count):
+        cmd, length = struct.unpack_from('<II', data, off)
+        if cmd == 0x19:
+            segname = data[off+8:off+24].rstrip(b'\0').decode()
+            nsects = struct.unpack_from('<I', data, off+64)[0]
+            for i in range(nsects):
+                sa = off + 72 + 80*i
+                sectname = data[sa:sa+16].rstrip(b'\0').decode()
+                seg_sections.append((segname, sectname, sa))
+        elif cmd == 0x2:
+            symtab = off
+        off += length
+    if globalize:
+        assert symtab is not None, 'no LC_SYMTAB'
+        symoff, nsyms, stroff, strsize = struct.unpack_from('<IIII', data, symtab+8)
+        strings = data[stroff:stroff+strsize]
+        want, found = set(globalize), set()
+        for i in range(nsyms):
+            ent = symoff + i*16
+            strx, kind = struct.unpack_from('<IB', data, ent)
+            end = strings.find(b'\0', strx)
+            if end < 0: continue
+            name = strings[strx:end].decode(errors='replace')
+            if name in want:
+                data[ent+4] = kind | 0x01
+                found.add(name)
+        assert not (want - found), f'symbols not found: {sorted(want-found)}'
+    for spec in remove:
+        seg, sect = spec.split(',',1) if ',' in spec else ('', spec)
+        hits = [sa for g,s,sa in seg_sections if s==sect and (not seg or g==seg or not g)]
+        assert hits, f'section not found: {spec}'
+        for sa in hits:
+            struct.pack_into('<QQ', data, sa+32, 0, 0)  # section_64 addr,size -> 0
+    return data
+
+def main():
+    remove, globalize, src, dst = parse_args(sys.argv[1:])
+    if not src or not dst or not is_arm64_macho(src.read_bytes()):
+        real = '/usr/bin/llvm-objcopy'
+        sys.exit(subprocess.run([real, *sys.argv[1:]]).returncode)
+    data = bytearray(src.read_bytes())
+    dst.write_bytes(patch(data, remove, globalize))
+    print(f'objcopy-shim: globalized {globalize}, removed {remove}', file=sys.stderr)
+
+if __name__ == '__main__': main()

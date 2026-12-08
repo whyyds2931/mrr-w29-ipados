@@ -1,0 +1,13 @@
+Traceback (most recent call last):
+  File "/home/whyyds/ipados-research/repos/UniXNU-mrr_w29/package/QcomXnuUsbDebug/tests/check.py", line 135, in <module>
+    main()
+  File "/home/whyyds/ipados-research/repos/UniXNU-mrr_w29/package/QcomXnuUsbDebug/tests/check.py", line 77, in main
+    run([host, *base, flag, '-pthread', *[ROOT / u for u in units], '-o', exe])
+  File "/home/whyyds/ipados-research/repos/UniXNU-mrr_w29/package/QcomXnuUsbDebug/tests/check.py", line 17, in run
+    raise RuntimeError(' '.join(map(str, argv)) + '\n' + r.stdout + r.stderr)
+RuntimeError: /usr/bin/clang -std=c11 -Wall -Wextra -Werror -I/home/whyyds/ipados-research/repos/UniXNU-mrr_w29/package/QcomXnuUsbDebug -fsanitize=address,undefined -fno-sanitize-recover=all -fno-pie -no-pie -DQUD_SOC_HEADER="/home/whyyds/ipados-research/repos/UniXNU-mrr_w29/package/QcomXnuUsbDebug/soc/Sm8550.h" -pthread /home/whyyds/ipados-research/repos/UniXNU-mrr_w29/package/QcomXnuUsbDebug/tests/test_domain.c /home/whyyds/ipados-research/repos/UniXNU-mrr_w29/package/QcomXnuUsbDebug/soc/QcomUsbDmaDomain.c -o /home/whyyds/ipados-research/.cache/mrr-r21-usb-models-3/sm8550-domain
+/home/whyyds/ipados-research/repos/UniXNU-mrr_w29/package/QcomXnuUsbDebug/tests/test_domain.c:145:11: error: implicit declaration of function 'posix_memalign' is invalid in C99 [-Werror,-Wimplicit-function-declaration]
+  assert(!posix_memalign(&pt,4096,QUSB_DOMAIN_PT_BYTES));
+          ^
+1 error generated.
+

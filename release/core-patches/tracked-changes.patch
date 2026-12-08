@@ -1,0 +1,490 @@
+diff --git a/docs/drivers/ram-block.md b/docs/drivers/ram-block.md
+index 49019e2..5b76b7e 100644
+--- a/docs/drivers/ram-block.md
++++ b/docs/drivers/ram-block.md
+@@ -19,6 +19,13 @@ through); a synchronize with no write since the last flush sends no command.
+ 
+ ## Integration
+ 
++`ram-data-volatile-mib=N` opts a packed seed (up to 16 GiB logical) into temporary
++writable sparse RAM, including seeds above the default 2-GiB persistent cutoff.
++N caps resident data in MiB, between 16 and one quarter of physical RAM; the
++pointer table adds at most 32 MiB. The mode does not open persistent storage,
++preserves seed identity, and loses changes on reboot. Exhaustion returns an
++allocation error, not successful discarded writes. The default is unchanged.
++
+ The catalog records implementation scope, hardware and OS requirements, board dependencies, revision, build stage, outputs, and runtime identifiers. The selected profile orders build commands by dependency.
+ 
+ ```sh
+diff --git a/docs/zh/drivers/ram-block.md b/docs/zh/drivers/ram-block.md
+index 5086ce0..1cd8fe4 100644
+--- a/docs/zh/drivers/ram-block.md
++++ b/docs/zh/drivers/ram-block.md
+@@ -17,6 +17,12 @@ RamBlock 将 Data 镜像发布为块设备。持久存储接口使用 native_ufs
+ 
+ ## 集成
+ 
++`ram-data-volatile-mib=N` 显式启用临时可写稀疏内存盘，支持逻辑容量不超过
++16 GiB 的 packed seed，包括默认要求持久后端的超过 2 GiB 镜像。
++N 是常驻数据的 MiB 上限，至少 16、不超过物理内存四分之一；页指针表额外最多
++32 MiB。该模式不打开持久存储、保留 seed 身份，重启丢失修改；达到上限时如实
++返回分配错误和已完成字节数，不吞写入。未指定参数时行为不变。
++
+ 组件目录记录实现范围、硬件与 OS 要求、板级依赖、源码版本、构建阶段、输出和运行时标识符。所选配置按依赖顺序运行构建命令。
+ 
+ ```sh
+diff --git a/drivers/GopFramebuffer b/drivers/GopFramebuffer
+--- a/drivers/GopFramebuffer
++++ b/drivers/GopFramebuffer
+@@ -1 +1 @@
+-Subproject commit 0fcda4f137af70990f01457f53c654dc5725c4ab
++Subproject commit 0fcda4f137af70990f01457f53c654dc5725c4ab-dirty
+diff --git a/drivers/RamBlock b/drivers/RamBlock
+--- a/drivers/RamBlock
++++ b/drivers/RamBlock
+@@ -1 +1 @@
+-Subproject commit 00a6e5dd6bb1709e817e13daec7986308cfb6d0f
++Subproject commit 00a6e5dd6bb1709e817e13daec7986308cfb6d0f-dirty
+diff --git a/package/UniXNUPkg/Library/UniXNULib/Boot.c b/package/UniXNUPkg/Library/UniXNULib/Boot.c
+index 4b1e737..c0f6d47 100644
+--- a/package/UniXNUPkg/Library/UniXNULib/Boot.c
++++ b/package/UniXNUPkg/Library/UniXNULib/Boot.c
+@@ -35,12 +35,53 @@ RunAction (
+   return EFI_UNSUPPORTED;
+ }
+ 
++//
++// A firmware entry normally loads DarwinBoot as a DXE driver (the SimpleInit
++// uefi.drivers path). Firmware that does not support that key leaves UniXNU
++// without UNIXNU_LOADER_PROTOCOL, so start the copy shipped beside the payload.
++//
++STATIC
++EFI_STATUS
++LoadDarwinBoot (
++  IN EFI_HANDLE     ImageHandle,
++  IN UNIXNU_ENTRY   *Entry
++  )
++{
++  EFI_STATUS                Status;
++  EFI_DEVICE_PATH_PROTOCOL  *Path;
++  EFI_HANDLE                Image;
++
++  Path = UniXNUResolveImagePath (Entry->Volume, L"\\EFI\\UNIXNU\\DarwinBoot.efi");
++  if (Path == NULL) {
++    UniXNULog ("xnu: cannot build the DarwinBoot path");
++    return EFI_NOT_FOUND;
++  }
++
++  Image  = NULL;
++  Status = gBS->LoadImage (FALSE, ImageHandle, Path, NULL, 0, &Image);
++  FreePool (Path);
++  if (EFI_ERROR (Status)) {
++    UniXNULog ("xnu: LoadImage DarwinBoot: %r", Status);
++    return Status;
++  }
++
++  Status = gBS->StartImage (Image, NULL, NULL);
++  UniXNULog ("xnu: DarwinBoot returned %r", Status);
++  if (EFI_ERROR (Status)) {
++    gBS->UnloadImage (Image);
++    return Status;
++  }
++
++  return EFI_SUCCESS;
++}
++
+ //
+ // Seam for Darwin-style payloads; see Docs/Boundaries.md.
+ //
+ STATIC
+ EFI_STATUS
+ RunXnu (
++  IN EFI_HANDLE    ImageHandle,
+   IN UNIXNU_CONFIG *Config,
+   IN UNIXNU_ENTRY  *Entry,
+   IN VOID      *Fdt,
+@@ -56,6 +97,13 @@ RunXnu (
+   UINTN                         KextCount;
+ 
+   Status = gBS->LocateProtocol (&gUniXNULoaderProtocolGuid, NULL, (VOID **)&Loader);
++  if (EFI_ERROR (Status)) {
++    UniXNULog ("xnu: no loader protocol; starting DarwinBoot from the payload volume");
++    if (!EFI_ERROR (LoadDarwinBoot (ImageHandle, Entry))) {
++      Status = gBS->LocateProtocol (&gUniXNULoaderProtocolGuid, NULL, (VOID **)&Loader);
++    }
++  }
++
+   if (EFI_ERROR (Status)) {
+     UniXNULog ("xnu: no loader protocol installed; UniXNU does not provide one");
+     return EFI_UNSUPPORTED;
+@@ -162,7 +210,7 @@ UniXNUBootEntry (
+   }
+ 
+   if (Entry->Type == UniXNUEntryXnu) {
+-    Status = RunXnu (Config, Entry, Fdt, FdtSize, Initrd, InitrdSize);
++    Status = RunXnu (ImageHandle, Config, Entry, Fdt, FdtSize, Initrd, InitrdSize);
+     goto Done;
+   }
+ 
+diff --git a/package/UniXNUPkg/Library/UniXNULib/Config.c b/package/UniXNUPkg/Library/UniXNULib/Config.c
+index 59db487..45eb984 100644
+--- a/package/UniXNUPkg/Library/UniXNULib/Config.c
++++ b/package/UniXNUPkg/Library/UniXNULib/Config.c
+@@ -1390,6 +1390,7 @@ ApplyRoot (
+   Config->RotateSeconds   = (UINTN)MAX (0, TomlGetInteger (Boot, "rotate", 0));
+   Config->FallbackTimeout = (UINTN)MAX (1, TomlGetInteger (Boot, "fallback_timeout", 10));
+   Config->ConnectAll      = TomlGetBoolean (Boot, "connect_all", TRUE);
++  Config->ExitOnFailure   = TomlGetBoolean (Boot, "exit_on_failure", FALSE);
+ 
+   Ui              = TomlGet (Root, "ui");
+   Config->Title   = UniXNUAsciiToUnicode (TomlGetString (Ui, "title", "UniXNU"));
+diff --git a/package/UniXNUPkg/Library/UniXNULib/Internal.h b/package/UniXNUPkg/Library/UniXNULib/Internal.h
+index e3a1220..93bb685 100644
+--- a/package/UniXNUPkg/Library/UniXNULib/Internal.h
++++ b/package/UniXNUPkg/Library/UniXNULib/Internal.h
+@@ -267,6 +267,7 @@ typedef struct {
+   UINTN          RotateSeconds;    ///< Idle highlight rotation step, 0 = off.
+   UINTN          FallbackTimeout;  ///< Used when Timeout < 0 and no input exists.
+   BOOLEAN        ConnectAll;       ///< ConnectController all handles after drivers.
++  BOOLEAN        ExitOnFailure;    ///< Return to firmware when the default entry fails.
+   //
+   // [ui]
+   //
+diff --git a/package/UniXNUPkg/Library/UniXNULib/Main.c b/package/UniXNUPkg/Library/UniXNULib/Main.c
+index c54a57a..2c9a487 100644
+--- a/package/UniXNUPkg/Library/UniXNULib/Main.c
++++ b/package/UniXNUPkg/Library/UniXNULib/Main.c
+@@ -8,9 +8,66 @@
+ #include "Internal.h"
+ 
+ #include <Protocol/SerialIo.h>
++#include <Protocol/DriverBinding.h>
+ 
+ STATIC EFI_SERIAL_IO_PROTOCOL  *mSerial;
+ 
++// Carry the menu's injection outcome into XNU's USB log. Opt-in and bounded
++// below DarwinBoot's 1024-byte command line; never truncate existing arguments.
++STATIC CHAR16 *
++MenuDiagnosticArgs (CONST CHAR16 *Args, UNIXNU_CONFIG *Config,
++                    UNIXNU_INJECT_STATS *Stats, UINTN Active)
++{
++  CHAR8 Error[81];
++  CHAR16 Extra[180];
++  UINTN Index, Length;
++  CHAR16 *Result;
++  if (Args == NULL || StrStr (Args, L"mrr-uefi-diag=1") == NULL) return NULL;
++  for (Index = 0; Index < sizeof (Error) - 1 && Config->Error[Index]; ++Index) {
++    CHAR8 C = Config->Error[Index];
++    Error[Index] = ((C >= 'a' && C <= 'z') || (C >= 'A' && C <= 'Z') ||
++                    (C >= '0' && C <= '9') || C == '-' || C == '.' || C == ':') ? C : '_';
++  }
++  Error[Index] = 0;
++  UnicodeSPrint (Extra, sizeof (Extra), L" mrr-uefi=%u,%u,%u mrr-uefi-error=%a",
++                (UINT32)Active, (UINT32)Stats->DriversLoaded, (UINT32)Stats->DriversFailed,
++                Error[0] ? Error : "none");
++  Length = StrLen (Args) + StrLen (Extra) + 1;
++  if (Length > 1000) return NULL;
++  Result = AllocateZeroPool (Length * sizeof (CHAR16));
++  if (Result != NULL) UnicodeSPrint (Result, Length * sizeof (CHAR16), L"%s%s", Args, Extra);
++  return Result;
++}
++
++// Config.DriverCount is only the number of drivers UniXNU injects from the
++// TOML file.  MRR's board drivers are already in the firmware FV, so showing
++// that field as the total made a healthy UEFI look like it had zero drivers.
++STATIC
++UINTN
++CountActiveUefiDrivers (
++  VOID
++  )
++{
++  EFI_STATUS  Status;
++  EFI_HANDLE  *Handles;
++  UINTN       Count;
++
++  Status = gBS->LocateHandleBuffer (
++                    ByProtocol,
++                    &gEfiDriverBindingProtocolGuid,
++                    NULL,
++                    &Count,
++                    &Handles
++                    );
++  if (EFI_ERROR (Status)) {
++    return 0;
++  }
++  if (Handles != NULL) {
++    FreePool (Handles);
++  }
++  return Count;
++}
++
+ VOID
+ UniXNULogInit (
+   VOID
+@@ -61,6 +118,9 @@ UniXNURun (
+   BOOLEAN          Countdown;
+   UNIXNU_ENTRY         *Entry;
+   UNIXNU_ENTRY         BootCopy;
++  UINTN                 ActiveUefiDrivers;
++  CHAR16                *DiagnosticArgs;
++  CHAR16                *OriginalArgs;
+ 
+   //
+   // A boot manager waits for people; the 5 minute BDS watchdog does not.
+@@ -105,13 +165,15 @@ UniXNURun (
+   ZeroMem (&Stats, sizeof (Stats));
+   UniXNUInjectDrivers (ImageHandle, &Config, &Stats);
+   UniXNUInjectAcpi (&Config, &Stats);
++  ActiveUefiDrivers = CountActiveUefiDrivers ();
+ 
+   UniXNUUiInit (&Config, &Ui);
+ 
+   UnicodeSPrint (
+     Ui.Info,
+     sizeof (Ui.Info),
+-    L"drivers %u loaded / %u failed    kits %u    acpi %u",
++    L"UEFI %u active    injected %u loaded / %u failed    kits %u    acpi %u",
++    (UINT32)ActiveUefiDrivers,
+     (UINT32)Stats.DriversLoaded,
+     (UINT32)Stats.DriversFailed,
+     (UINT32)Config.KitsLoaded,
+@@ -154,7 +216,12 @@ UniXNURun (
+       continue;
+     }
+ 
++    OriginalArgs = BootCopy.Args;
++    DiagnosticArgs = MenuDiagnosticArgs (OriginalArgs, &Config, &Stats, ActiveUefiDrivers);
++    if (DiagnosticArgs != NULL) BootCopy.Args = DiagnosticArgs;
+     Status = UniXNUBootEntry (ImageHandle, &Config, &BootCopy);
++    if (DiagnosticArgs != NULL) FreePool (DiagnosticArgs);
++    BootCopy.Args = OriginalArgs;
+     if ((Entry->Type == UniXNUEntryAction) && (Entry->Action == UniXNUActionExit)) {
+       return EFI_SUCCESS;
+     }
+@@ -166,6 +233,15 @@ UniXNURun (
+     UnicodeSPrint (Ui.Notice, sizeof (Ui.Notice), L"'%s' returned: %r", Entry->Title, Status);
+     UniXNULog ("menu: entry %u returned %r", (UINT32)Index, Status);
+     gBS->SetWatchdogTimer (0, 0, 0, NULL);
++    if (Config.ExitOnFailure) {
++      //
++      // No usable input device on this machine: a failed default would sit on
++      // the menu forever. Return to firmware so the next boot config runs.
++      //
++      UniXNULog ("menu: exit_on_failure set; returning %r", Status);
++      return Status;
++    }
++
+     Countdown = FALSE;
+   }
+ }
+diff --git a/profiles/os/ipados-17.7.11-21H461/patches/xnu/series b/profiles/os/ipados-17.7.11-21H461/patches/xnu/series
+index 65aeedd..b33fb14 100644
+--- a/profiles/os/ipados-17.7.11-21H461/patches/xnu/series
++++ b/profiles/os/ipados-17.7.11-21H461/patches/xnu/series
+@@ -1,3 +1,3 @@
+-arch:../../../patches/xnu/zzz-boot-progress.patch
++# arch:../../../patches/xnu/zzz-boot-progress.patch (disabled: CONFIG_XNU_BOOT_PROGRESS=0; hunk needs XNU_SHENG_PMGR block)
+ component:XnuPrelink/patches/xnu-10063.141.1-security-init.patch
+ component:XnuPrelink/patches/xnu-10063.141.1-sparse-index.patch
+diff --git a/scripts/build-arm-driver.py b/scripts/build-arm-driver.py
+index b027a9b..b2f958d 100644
+--- a/scripts/build-arm-driver.py
++++ b/scripts/build-arm-driver.py
+@@ -2,6 +2,7 @@
+ """Compile the generic platform expert against the actual source-kernel ABI."""
+ import argparse
+ import json
++import os
+ import tomllib
+ from pathlib import Path
+ import subprocess
+@@ -94,8 +95,12 @@ if component in ('NativeVirtioBlock', 'NativeRamBlock', 'NativeUfs'):
+     if args.verified_root_bundle:
+         command += ['-DNATIVE_VERIFIED_BLOCK_MULTI_POLICY=1']
+ if component == 'NativeUfs':
+-    command += ['-I', str(ROOT / 'kits/VerifiedRoot/include'), '-I', str(ROOT / 'drivers/VirtioMmioBlock'),
+-                '-DNATIVE_VERIFIED_BLOCK=1', '-DNATIVE_VERIFIED_BLOCK_MULTI_POLICY=1', '-mgeneral-regs-only']
++    if os.environ.get('XNU_VERIFIED_ROOT_PROBE', '0') == '1':
++        command += ['-I', str(ROOT / 'kits/VerifiedRoot/include'), '-I', str(ROOT / 'drivers/VirtioMmioBlock'),
++                    '-DNATIVE_VERIFIED_BLOCK=1', '-DNATIVE_VERIFIED_BLOCK_MULTI_POLICY=1', '-mgeneral-regs-only']
++    else:
++        command += ['-I', str(ROOT / 'build/storage-abi/include'), '-DNATIVE_UFS_PROBE_ONLY=1',
++                    '-mgeneral-regs-only']
+ if component=='NativeOfflineGPU':
+     command += ['-I',str(ROOT/'drivers/VirtioMmioConsole')]
+ if component in ('NativeLegacyDisplay','NativeHidInput'):
+diff --git a/scripts/build-xnu-4k-baseline.sh b/scripts/build-xnu-4k-baseline.sh
+index 394299b..8233bbf 100755
+--- a/scripts/build-xnu-4k-baseline.sh
++++ b/scripts/build-xnu-4k-baseline.sh
+@@ -603,6 +603,33 @@ fi
+ if [ "${XNU_SOURCE_CORECRYPTO14:-0}" = 1 ]; then
+   EXTRA_CFLAGS="$EXTRA_CFLAGS -DXNU_SOURCE_CORECRYPTO14=1"
+ fi
++# DWC3 device-mode CDC console. The module lives in the device kit; when the
++# switch is off the six patched units compile to their original behavior.
++QCOM_USB_DEBUG=${XNU_QCOM_USB_DEBUG:-0}
++if [ "$QCOM_USB_DEBUG" != 0 ] && [ "$QCOM_USB_DEBUG" != 1 ]; then
++  echo 'XNU_QCOM_USB_DEBUG must be 0 or 1' >&2
++  exit 1
++fi
++QCOM_USB_DEBUG_DIR=$ROOT/kits/mrr_w29/QcomXnuUsbDebug
++if [ "$QCOM_USB_DEBUG" = 1 ]; then
++  test -d "$QCOM_USB_DEBUG_DIR/include"
++  EXTRA_CFLAGS="$EXTRA_CFLAGS -DXNU_QCOM_USB_DEBUG=1 -I$QCOM_USB_DEBUG_DIR/include"
++else
++  EXTRA_CFLAGS="$EXTRA_CFLAGS -DXNU_QCOM_USB_DEBUG=0"
++fi
++QCOM_OBJECT_DIR=$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837
++QCOM_USB_DEBUG_STAMP=$QCOM_OBJECT_DIR/.qcom-usb-debug-mode
++if [ "$(cat "$QCOM_USB_DEBUG_STAMP" 2>/dev/null || echo 0)" != "$QCOM_USB_DEBUG" ]; then
++  # EXTRA_CFLAGS is not a make dependency; drop the six units that change shape.
++  for object in pexpert/DEVELOPMENT/pe_kprintf.o osfmk/DEVELOPMENT/debug.o \
++      osfmk/DEVELOPMENT/printf.o osfmk/DEVELOPMENT/serial_console.o \
++      osfmk/DEVELOPMENT/serial_general.o bsd/DEVELOPMENT/bsd_init.o; do
++    rm -f "$QCOM_OBJECT_DIR/$object"
++  done
++  rm -f "$QCOM_OBJECT_DIR/mach.development.bcm2837.unstripped"
++  mkdir -p "$QCOM_OBJECT_DIR"
++  printf '%s\n' "$QCOM_USB_DEBUG" > "$QCOM_USB_DEBUG_STAMP"
++fi
+ if [ "${XNU_SOURCE_CORECRYPTO14:-0}" = 1 ] && [ "$BOOTSTRAP" = 0 ]; then
+   CRYPTO_ARCHIVE=$ROOT/build/corecrypto-2023/libcorecrypto_kernel_noasm-namespaced.a
+   test -f "$CRYPTO_ARCHIVE"
+@@ -785,6 +812,14 @@ PY_BINDINGS
+     KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES -Wl,-force_load,$PMGR_ARCHIVE"
+     KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $PMGR_ARCHIVE"
+   fi
++  # DWC3 device-mode CDC console. force_load because its entries are referenced
++  # from PE_init_kprintf and bsd_init, both of which are not archive roots.
++  if [ "$QCOM_USB_DEBUG" = 1 ]; then
++    QCOM_USB_DEBUG_ARCHIVE=${XNU_QCOM_USB_DEBUG_ARCHIVE:-$ROOT/build/qcom-usb-debug/libQcomXnuUsbDebug.a}
++    test -f "$QCOM_USB_DEBUG_ARCHIVE"
++    KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES -Wl,-force_load,$QCOM_USB_DEBUG_ARCHIVE"
++    KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $QCOM_USB_DEBUG_ARCHIVE"
++  fi
+   # Optional extra link inputs (e.g. a stub for an unselected offline probe hook).
+   if [ "$BOOT_PROGRESS" = 1 ]; then
+     KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES -Wl,-force_load,$ROOT/build/boot-progress/libBootProgress.a"
+diff --git a/scripts/patch-xnu-entry-probe.py b/scripts/patch-xnu-entry-probe.py
+index 58b5a81..a658fc3 100644
+--- a/scripts/patch-xnu-entry-probe.py
++++ b/scripts/patch-xnu-entry-probe.py
+@@ -441,25 +441,35 @@ _start:
+         sites.append((AFTER_MMU_VA, 3, {'target': AFTER_MMU_VA + 4}))
+         description = f'stage 3 reset {args.reset_delay} s after the MMU is on'
+ 
++    stage_lengths = {}
+     with tempfile.TemporaryDirectory() as tmp:
+         for site, stage, symbols in sites:
+             source = RESET_BEFORE if (stage == 4 and args.reset_before) else SOURCES[stage].format(ticks=TIMEBASE * args.reset_delay)
+             code = assemble(source, CAVES[stage], symbols, Path(tmp))
+             if len(code) > CAVE_SIZE:
+                 raise SystemExit(f'Stage {stage} code is too large')
++            stage_lengths[stage] = len(code)
+             data[file_offset(CAVES[stage]):file_offset(CAVES[stage]) + len(code)] = code
+     for site, stage, _ in sites:
+         struct.pack_into('<I', data, file_offset(site), branch(site, CAVES[stage]))
+     if args.panic_screen:
+         # Right after the last probe cave in use, so the padding is shared as tightly as possible.
+-        PANIC_CAVE = max(CAVES[stage] for _, stage, _ in sites) + CAVE_SIZE
+-        if word(PANIC_VA) in (0, 0xFFFFFFFF) or any(data[file_offset(PANIC_CAVE):file_offset(PANIC_CAVE_END)]):
++        if args.no_reset:
++            # Stages 3/4 are unused, so the panic screen may start right after the
++            # stage-2 code and use that cave's tail as well. This kernel's build
++            # grew the screen past the old 0xa30-byte window by 0x1f bytes.
++            PANIC_CAVE = CAVES[2] + stage_lengths[2]
++            panic_cave_end = PANIC_CAVE_END + 0x10
++        else:
++            PANIC_CAVE = max(CAVES[stage] for _, stage, _ in sites) + CAVE_SIZE
++            panic_cave_end = PANIC_CAVE_END
++        if word(PANIC_VA) in (0, 0xFFFFFFFF) or any(data[file_offset(PANIC_CAVE):file_offset(panic_cave_end)]):
+             raise SystemExit('panic() or the panic screen padding is not as expected')
+         with tempfile.TemporaryDirectory() as tmp:
+             code, load, entry = assemble_c(ROOT / 'scripts/xnu-panic-screen.c', PANIC_CAVE, Path(tmp), kernel_names)
+             common_entry = panic_common_entry(Path(tmp), code, load)
+-        if load + len(code) > PANIC_CAVE_END:
+-            raise SystemExit(f'panic screen is {len(code):#x} bytes at {load:#x}, the padding ends at {PANIC_CAVE_END:#x}')
++        if load + len(code) > panic_cave_end:
++            raise SystemExit(f'panic screen is {len(code):#x} bytes at {load:#x}, the padding ends at {panic_cave_end:#x}')
+         if any(data[file_offset(load):file_offset(load) + len(code)]):
+             raise SystemExit(f'Padding at {load:#x} is not empty')
+         data[file_offset(load):file_offset(load) + len(code)] = code
+diff --git a/scripts/prepare-xnu-source.py b/scripts/prepare-xnu-source.py
+index 93a0341..6916409 100755
+--- a/scripts/prepare-xnu-source.py
++++ b/scripts/prepare-xnu-source.py
+@@ -17,6 +17,7 @@ TAG = os.environ.get('UNIXNU_DRIVERKIT_TAG', 'xnu-10063.121.3')
+ TRUST_TAG = os.environ.get('UNIXNU_TRUSTCACHE_TAG', 'xnu-8796.101.5')
+ DESTINATION = Path('.cache/xnu-work/iokit/DriverKit')
+ CACHE = Path(f'.cache/sources/xnu-driverkit-{TAG.removeprefix("xnu-")}.json')
++BLOBS = CACHE.parent / 'blobs'
+ # Anonymous GitHub API calls share a small per-address quota that hosted CI runners exhaust (HTTP 403);
+ # a token in GITHUB_TOKEN or GH_TOKEN is sent to GitHub hosts only.
+ TOKEN = os.environ.get('GITHUB_TOKEN') or os.environ.get('GH_TOKEN')
+@@ -60,8 +61,13 @@ def archive_entries(directory, tag):
+             if '/' in name or not name.endswith('.h'):
+                 continue
+             data = source.extractfile(member).read()
++            digest = hashlib.sha1(b'blob ' + str(len(data)).encode() + b'\0' + data).hexdigest()
++            BLOBS.mkdir(parents=True, exist_ok=True)
++            blob = BLOBS / digest
++            if not blob.exists():
++                blob.write_bytes(data)
+             entries.append({'type': 'file', 'name': name,
+-                            'sha': hashlib.sha1(b'blob ' + str(len(data)).encode() + b'\0' + data).hexdigest(),
++                            'sha': digest,
+                             'download_url': f'https://raw.githubusercontent.com/apple-oss-distributions/xnu/{tag}/{relative}'})
+     if not entries:
+         raise ValueError(f'No public headers in Apple {tag}: {directory}')
+@@ -75,10 +81,13 @@ def directory_entries(cache, directory, tag):
+            f'{directory}?ref={urllib.parse.quote(tag, safe="")}')
+     try:
+         entries = json.loads(fetch(url))
+-    except urllib.error.HTTPError as error:
+-        if error.code not in (403, 429):
++    except (urllib.error.HTTPError, urllib.error.URLError, OSError) as error:
++        archive = CACHE.parent / f'xnu-public-headers-{tag}.tar.gz'
++        limited = isinstance(error, urllib.error.HTTPError) and error.code in (403, 429)
++        if not limited and not archive.exists():
+             raise
+-        print(f'GitHub directory API limited - using Apple {tag} archive for {directory}', flush=True)
++        reason = 'limited' if limited else 'unavailable'
++        print(f'GitHub directory API {reason} - using Apple {tag} archive for {directory}', flush=True)
+         entries = archive_entries(directory, tag)
+     if not isinstance(entries, list):
+         raise ValueError(f'Unexpected GitHub directory response: {directory}')
+@@ -96,10 +105,16 @@ def restore(entry, destination=DESTINATION, tag=TAG):
+     target = destination / name
+     if target.exists():
+         return None
+-    data = fetch(entry['download_url'])
++    blob = BLOBS / entry['sha']
++    data = blob.read_bytes() if blob.exists() else fetch(entry['download_url'])
+     digest = hashlib.sha1(b'blob ' + str(len(data)).encode() + b'\0' + data).hexdigest()
+     if digest != entry['sha']:
+         raise ValueError(f'Git blob hash mismatch: {entry["name"]}')
++    if not blob.exists():
++        BLOBS.mkdir(parents=True, exist_ok=True)
++        temporary = blob.with_suffix('.part')
++        temporary.write_bytes(data)
++        temporary.replace(blob)
+     target.parent.mkdir(parents=True, exist_ok=True)
+     target.write_bytes(data)
+     return {'name': name, 'source_tag': tag, 'git_blob': digest,
+diff --git a/scripts/unixnu/payload.py b/scripts/unixnu/payload.py
+index 1f76eb2..46e8c5b 100644
+--- a/scripts/unixnu/payload.py
++++ b/scripts/unixnu/payload.py
+@@ -82,8 +82,9 @@ def check_native_root(kernel, arguments, vmm_present=False):
+             values.setdefault(key, []).append(value)
+     if '1' not in values.get('native-ufs-root', []):
+         return
+-    if values.get('pmgr') != ['2']:
+-        raise Error('native UFS root boot needs exactly one pmgr=2; the unchanged target AMFI otherwise panics with No PMGR')
++    pmgr = values.get('pmgr', []) + values.get('sheng-pmgr', [])
++    if pmgr != ['2']:
++        raise Error('native UFS root boot needs exactly one pmgr=2 or sheng-pmgr=2; the unchanged target AMFI otherwise panics with No PMGR')
+     symbols = run([tool('llvm-nm', 'brew install llvm'), '--defined-only', kernel], capture=True)
+     if not any(line.split()[-1:] == ['_sheng_pmgr_run'] for line in symbols.splitlines()):
+         raise Error('the native UFS root kernel lacks the linked sheng PMGR integration')

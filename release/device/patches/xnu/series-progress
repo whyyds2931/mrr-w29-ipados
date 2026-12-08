@@ -1,0 +1,4 @@
+# Core zzz-boot-progress.patch, with PE_init_kprintf context adapted to MRR's USB tee.
+# Apply after OS root/exec patches. No hardware constants or reset probes.
+0004-boot-progress-observation.patch
+0005-mrr-exit-description.patch

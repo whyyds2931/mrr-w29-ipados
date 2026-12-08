@@ -1,0 +1,319 @@
+# 板级描述：华为 MatePad Pro 10.8（2021），MRR-W29，Qualcomm SM8250-AC / kona。
+#
+# STATUS = 理论移植骨架（scaffold）。所有带 TODO 的键都是"已知需要、但尚未在真机上
+# 取证"的值；未取证的键一律不猜，写 TODO 并在 porting.toml 对应 area 里记一条。
+# 这份文件可以过 scripts/porting-record.py check，但还不能过 unixnu build。
+#
+# 取值来源分三类，行内注释都会标明：
+#   [M] 本机实测（GPT / 9008 备份 / partition dump，2026-11-26 至 11-29 的离线取证）
+#   [R] 参考机 dby_w09（同为华为 kona 平台；仅借用其结构，数值不照抄）
+#   [E] 外部公开证据（Geekbench、公开 datasheet）
+#   [T] TODO：必须在真机或真镜像上确认
+#
+# format 2 的解析规则（docs/porting/device-repository.md）：arch → soc → os → device 逐层合并，
+# 表按键合并、普通数组覆盖。因此 OS profile（profiles/os/ipados-17.7.11-21H461/profile.toml）
+# 已经给出的 [ipsw]、[ipsw.sha256]、[kernel.prelink] 等，这里一个都不重写。
+
+schema_version = 2
+
+[board]
+name = "mrr-w29"                    # catalog slug 只允许 [a-z0-9-]
+soc = "SM8250"                      # 目录口径写 SM8250；SM8250-AC（870）的差异走 dts/驱动，不新造 soc 名
+soc_source = "sm8250"               # feeds.toml 里 kind = "soc" 的那条
+os_profile = "ipados-17.7.11-21H461"
+description = "Huawei MatePad Pro 10.8 (2021)"
+kit = "mrr_w29"                     # 本仓 package/ 在构建树里表现为 kits/mrr_w29
+
+# ---------------------------------------------------------------------------
+# 组件选择：只选"已有目录规格、且与本板硬件无冲突"的组件。
+#
+# 刻意不选的两项，理由不是遗漏：
+#   ShengHidInput  —— 目录里它的 dependencies = ["ShengNovatekTouch"]，选了它就会把
+#                     Novatek 触摸一起拉进来。本板是 Goodix GT7382（I2C），没有任何
+#                     目录组件覆盖；r25改由本机package独立实现GT7382与HID。
+#                     （这条依赖是 2026-11-29 从 components.toml 读出来的硬约束。）
+#   ShengNovatekTouch —— 同上，本板不是这颗。
+#
+# Adreno650：本板已接入同 SoC 的 A650/GMU/HFI/PM4/SMMU 端口；地址和电源阶段
+# 对照本机 Linux sm8250 DTS 与 qcom GPU 驱动，固件来自本机 MRR vendor。运行参数
+# r31已验证CX/SMMU clocks，r32尝试mode9的GMU/GX/CP链；不接管显示。
+# ---------------------------------------------------------------------------
+[components]
+include = [
+  "ArmDTPlatform",
+  "ArmCpu",
+  "SoftwareAES",
+  "ShengUfs",
+  "VirtioMmioBlock",
+  "VerifiedRoot",
+  "RamBlock",
+  "GopFramebuffer",
+  "XnuPrelink",
+  "DarwinBoot",
+  "AppleKeyStoreState",
+]
+
+# ---------------------------------------------------------------------------
+# userdata：本机实测（out/gpt4.txt，4 KiB 逻辑块）。
+#   userdata 条目：first_lba = 0x31B600，last_lba = 0x1D455FF
+#   容量 = (0x1D455FF - 0x31B600 + 1) × 4096 = 112,373,792,768 B ≈ 104.66 GiB
+#   等价的 512 B LBA：first 26062848，count 219480064（见 hardware/storage.md）
+#
+# 约束（与 dby_w09 同构，但本机后果更重）：
+#   这块分区现在放的是本机的 Arch Linux 根镜像。任何时候都不要 `fastboot flash userdata`。
+#   iPadOS 的 OS/SystemOS 双卷就落在这里，Data 持久窗口在分区尾部。
+# ---------------------------------------------------------------------------
+[userdata]
+first_lba = 0x31B600
+last_lba = 0x1D455FF
+lba_bytes = 4096
+windows = [
+  { name = "OS", component = "OS" },
+  { name = "SystemOS", component = "Cryptex1,SystemOS" },
+]
+
+# ---------------------------------------------------------------------------
+# kernel：结构照 dby_w09，内容按"首批只做平台 + 存储"裁剪。
+#
+# config_fragments 三层与 dby 相同（arch/soc/os）。device 层 defconfig 见
+# configs/mrr_w29_defconfig，里面把 VERIFIED_ROOT_PROBE 等重项都先关着，注释写明为什么。
+#
+# patch_series：本板首批只需要 device 层。arch/soc/os 三层是共享的，sm8250 源的
+# patches/xnu/series 已经带 native-smp-secondary + native-smp-type-clusters（SM8250-AC
+# 也是 1+3+4 三簇结构，和 865 一样要被压成两逻辑簇，所以这两份补丁同样必需）。
+#
+# archives：TODO。这一列必须按 dby_w09 board.toml 的 archives 逐条搬，因为每一条都对应
+# 内核链接的硬门（build-xnu-4k-baseline.sh 的 *_ARCHIVE 检查、bindings.json 的 sha256 对拍）。
+# 现在只写"结构上必需、且来源已确认"的几条，其余留 TODO——写一半的 archives 比留空更危险，
+# 因为它会让 unixnu build 走到一半才报错。
+# ---------------------------------------------------------------------------
+[kernel]
+defconfig = "mrr_w29_defconfig"
+config_fragments = ["arch:configs/common.config", "soc:configs/sm8250.config", "os:configs/ipados.config"]
+patch_series = [
+  "arch:patches/xnu/series",
+  "soc:patches/xnu/series",
+  "device:patches/xnu/series",
+  "os:patches/xnu/series",
+  "device:patches/xnu/series-progress",
+]
+archives = [
+  # 顺序 = 内核链接要求的顺序：先产归档，bindings 步骤再把 original 绝对地址对象
+  # 加进同一个归档。component:<ID> 展开成目录里该组件的 build 配方。
+  # 本轮切 root，逐条对照 dby_w09 board.toml 搬（去掉 dby 专属 touch/torch/hid/audio 项）。
+  "build-corecrypto-14.py",
+  "build-corecrypto-14.py --namespace",
+  "component:ArmDTPlatform",
+  "component:ArmCpu",
+  "component:SoftwareAES",
+  "build-software-aes-bindings.py",
+  "build-libpthread-kernel.py",
+  # 双卷（OS + SystemOS）verified-root policy bundle，喂给
+  # CONFIG_XNU_VERIFIED_ROOT_ARCHIVE。纯 Linux 路线（gts7xlwifi 同款）：
+  # 读 .cache/firmware/root-policies/{os,systemos} 的 RSA-3072 anchor + 签名 manifest，
+  # 用 Linux clang 编 kits/VerifiedRoot 的 C provider 与 policies.S，产出 libVerifiedRootProbe.a。
+  "build-root-policy-archive.py --tree . --policies .cache/firmware/root-policies --output build/verified-root-os-xnu-bundle",
+  "component:ShengUfs",
+  # 根设备发布：把 NativeUfs 的 IOBlockStorageDevice/IOMedia 未定义符号绑到 original
+  # kernelcache 绝对地址。官方 core 只给 Virtio/RamBlock 的 build-virtio-mmio-bindings.py，
+  # NativeUfs 没有，所以由设备仓 scripts/build-storage-bindings.py 承担（已从 dby 拷）。
+  # 无活体审计时走 scripts/data/native-storage-original-bindings.S 的录制回退（官方行为）。
+  "build-storage-bindings.py --component NativeUfs --archive libShengUfs.a --directory build/sheng-ufs",
+  # 策略选择器：导出 native_verified_block_root_authorized()，OWNER_ROOT_AUDIT 调它。
+  "component:VirtioMmioBlock",
+  # virtio 的 storage bindings（--subset），活体审计缺失时走录制回退。
+  "build-storage-bindings.py --component NativeVirtioBlock --archive libVirtioMmioBlock.a --directory build/virtio-mmio-block --subset",
+  # defconfig 把块驱动归档指向 verified bundle，官方入口是 build-arm-driver.py 的两个开关。
+  "build-arm-driver.py NativeVirtioBlock --verified-root --verified-root-bundle",
+  # verified bundle 的 bindings 记录（按归档名 lib 前缀后同名 .o 核对 sha256）。
+  "build-storage-bindings.py --component NativeVirtioBlock --archive libVirtioMmioBlock.a --directory build/virtio-mmio-block-verified-bundle --subset",
+  # 可写 /private/var 由 RamBlock 发布真 IOMedia。
+  "component:RamBlock",
+  "build-storage-bindings.py --component NativeRamBlock --archive libRamBlock.a --directory build/ram-block --subset",
+  # payload 的 native-ufs-root 硬门要求内核里有 _sheng_pmgr_run。
+  "build-platform-power.py",
+  # MRR 本机 Adreno 650：probe + GMU/HFI + PM4 + ArmSmmu4K；只读/时钟阶段由
+  # payload 的 pipa-gpu=3 选择，归档仍完整保留后续 user-client bring-up。
+  "build-adreno650.py",
+  # legacy 显示后端：NativeLegacyDisplay + NativeGOPPresenter + 板级 probe。
+  # 通用 ABI/显示/KeyStore probe 取自已到锁屏的 dby_w09 形状；归档只编入 MRR 自己的
+  # 双 RT8555 背光。下一步归档独立审计并加入本机GT7382/HID。
+  "build-gop-legacy-display.py",
+  "build-mrr-touch.py",
+  "component:AppleKeyStoreState",
+  # 静态内核链接会拒绝未定义的 weak_import：LinkStubs.c 提供零值定义。
+  "build-link-stubs.py",
+  # 从本次 pe_kprintf.o.json 编译 DWC3 CDC 模块归档。
+  "build-qcom-usb-debug.py",
+]
+
+# ---------------------------------------------------------------------------
+# device_tree：板级 DTS 只写硬件（内存、CPU、启用的外设），Apple 平台属性在 OS profile。
+# 本文件里的内存 reg 与下面 [payload] dram_size 必须相等，否则 devicetree.py 直接报错。
+# ---------------------------------------------------------------------------
+[device_tree]
+source = "device:dts/mrr_w29.dts"
+include_dirs = ["soc:dts"]
+
+# ---------------------------------------------------------------------------
+# firmware：TODO。本板当前跑的是 edk2-msm（不是 Mu-Silicium 的 Huawei Pkg），
+# 换 UEFI 意味着刷 boot 槽。阶段 1 不碰；这里留结构，值等阶段 2 定。
+# ---------------------------------------------------------------------------
+[firmware]
+# 阶段 1 不换 UEFI（换固件要刷 boot 槽）。但已经把一期要改的点钉住了：
+#   平台 DSC：Platform/Qualcomm/sm8250/sm8250.dsc
+#     - PcdMipiFrameBufferAddress 已是 0x9c000000（与真机 /chosen 一致）
+#     - 必须补 Width|1600、Height|2560（QcomPkg.dec 默认 1080x2160，会把 GOP 包成错误几何）
+#   显示链路的完整写照见 docs/08-显示链路-otm1901a.md
+# config = "TODO_mrr_w29"
+# dsc = "TODO"
+# fd = "TODO"
+
+# ---------------------------------------------------------------------------
+# payload：落点已定案（2026-11-29 preload 审计之后）——写 preload，不碰 patch。
+#
+#   preload 实测 1,468,006,400 B（1400 MiB），内容是 EROFS 902.7 MiB 的华为预装集合，
+#   尾部有 avbtool 1.2.0 生成的 vbmeta（偏移 1,467,658,240）。设备回读的 vbmeta
+#   flags=2（VERIFICATION_DISABLED），所以覆盖 preload 不会 brick。
+#
+#   size_mib = 208 与 dby_w09 同量级：dby 的完整 payload 实测 218,103,808 B（208 MiB），
+#   预链接内核 125,677,568 B（119.85 MiB）+ ADT + trust cache + seeds 之后只剩个位数 MiB 余量。
+#   本板内核还没产出，这个值要等第一次真实打包再校准（TODO）。
+# ---------------------------------------------------------------------------
+[payload]
+volume = "MRR_UESP"                 # FAT32 卷标，≤11 字符
+size_mib = 208
+loader = "firmware"                 # 由 SimpleInit 的 uefi.drivers 加载 DarwinBoot，不由 UniXNU 自载
+title = "mrr-w29 r33: A650 submission and console input fix"
+dram_size = "0x200000000"           # [M] 8 GiB，2026-11-29 真机实证。基址 0x80000000，
+                                    #     上界 0x280000000（/proc/iomem 最高一段 c0000000-27fffffff），
+                                    #     device-tree 的 memory@80000000/reg 三段合计同为 0x2_00000000。
+                                    #     注意：厂商 reg 是三段 + 0xBBB00000-0xBFFFFFFF 的 69 MiB 洞，
+                                    #     而 ADT 交接只接受一个连续 reg，这里的取值必须与 dts 逐值相等。
+                                    #     证据与原始输出见 docs/07-真机取证-20261129.md。
+skip_setup_tool = "scripts/seed-data-skip-setup.py"   # TODO: 该脚本随 Data seed 一起产出后才有效
+panic_screen = true
+kernel_args = [
+  # 命名规范：本板新增参数用 mrr-<缩写>；不借用 dby-/sheng- 前缀。
+  # 硬门：payload.py:35 限制 1000 字节，DarwinBoot.c 的命令行缓冲 1024 字节。
+  "-v",
+  "serial=3",
+  "debug=0x14e",
+  # [R] 没有它 kprintf 一行都上不来（QUD 的 pe_kprintf.c 把 output 默认关死），
+  #     串口只剩 printf 那条 tee。这条是取证通道的开关，不是可选项。
+  "-enable_kprintf_spam",
+  # DWC3 CDC：r22启用HELLO/PING/STATUS；Sm8250Mrr的PSCI资格仍为0，
+  # control_start不会安装复位hook，REBOOT返回nohook。无自动复位探针。
+  "qcom-usb-debug=1",
+  "qcom-usb-ctl=1",
+  # 根设备发布门（NativeUfs.cpp start()：`if (rootMode && !probe) return startRoot(provider)`）。
+  # probe=10 是只读取证，和 root 互斥，所以必须用 root=1，否则永远不发布 IOMedia。
+  "native-ufs-root=1",
+  # AMFI 硬门：payload.py 见到 native-ufs-root=1 就要求恰好一个 sheng-pmgr=2，
+  # 且内核里链了 _sheng_pmgr_run，否则目标 AMFI panic "No PMGR"。
+  "sheng-pmgr=2",
+  # [M] 2026-11-29 真机实证：/proc/device-tree/soc@0/ufshc@1d84000/iommus 解码为
+  #     <apps-smmu 0x0E0 0x0>、<apps-smmu 0x4E0 0x0>，两个 stream ID 与 dby/alioth 的同款取值一致，
+  #     但这次是读回来的，不是照抄。apps SMMU = 0x15000000（74 context bank），UFS 在 iommu group 8。
+  "native-ufs-stream=0xe0",
+  "native-ufs-stream2=0x4e0",
+  # [R] dby_w09 + gts7xlwifi：bsd_init.c 的 native_mobile_graphics_load_probe
+  # 在这个开关缺失时直接返回，连 native_legacy_display_probe 都不会调用。
+  # 仅链接归档并设置 register/client 不足以注册显示服务。
+  "offline-mobile-graphics-load=1",
+  # legacy 显示后端：GOP 帧缓冲交给 IOMobileFramebufferLegacy。
+  "offline-legacy-register=1",
+  "offline-legacy-gop=1",
+  "offline-legacy-validate=1",
+  # 单位缩放：dby 最终定 2（800×1280 逻辑点）。本板 1600×2560 面板，先按 2 起步；
+  # TODO: 真机看 UI 大小后再定，1 会让 UI 缩到一半。
+  "offline-legacy-unit-scale=2",
+  "offline-legacy-pm=1",
+  "offline-legacy-transfer=1",
+  "offline-legacy-cpu-present=1",
+  "offline-legacy-phase=4",
+  # 允许原版 IOMobileFramebuffer user client 打开 GOP legacy 后端。
+  "offline-mobile-graphics-client=1",
+  # MatePad 11 的锁屏路径证明：没有 AppleKeyStore 事件/状态替身时，liveactivitiesd、
+  # chronod 等启动链会反复失败，render server 会一直保留启动画面。
+  "offline-key-events=1",
+  "sheng-aks=1",
+  # 本板亮度服务：两颗 RT8555（GPIO10/GPIO154），不借用 dby 的 LP8556。
+  "mrr-bl=1",
+  "mrr-touch=1",
+  # Linux MRR已验证FD650/GMU和CP fences；r31已验证本XNU的CX/SMMU时钟。
+  "pipa-gpu=11",
+  "pipa-gpu-perf=7",
+  # MRR Linux v23 completed GPU fences; keep foreign-board DDR votes disabled.
+  "pipa-ddr-vote=0",
+  # Linux simplefb.c ioremap_wc; r31 device mapping costs ~30 ms / 16.4 MB.
+  "fb-wc=1",
+  # Continuous diagnostics yield to valid system frames and return after 15s without scanout.
+  # BootProgress.c on MRR accepts 1/2 (not gts7xlwifi's board-specific mode 3).
+  "boot-progress=2",
+  "boot-diag-resume=15",
+  "sheng-build-tag=mrr-r33-a650-submit-keys",
+  "mrr-uefi-diag=1",
+  # Software allocation budget: 8-GiB logical APFS, <=1 GiB resident pages.
+  # No store callbacks; seed SHA/UUID recorded in docs/15-r24-data-capacity.md.
+  "ram-data-volatile-mib=1024",
+  # 多核：这颗芯的 SGI 到不了从核，IPI 是软件挂起的 SPI（dby/alioth 同款记录）。
+  "sheng-smp=1",
+  "armcpu-spi-ipi=1",
+  "armcpu-self-ipi=1",
+  "-apfs_shared_datavolume",
+  "panic_on_crash_disabled=1",
+  # （sheng-pmgr=2 已在上面真加，本轮切 root。）
+  # TODO: kt_fixed_zones / sheng-data-persist / sheng-data-reset 等 Data 卷参数，
+  #       要等 Data seed 生产出来再定，先不加。
+]
+
+# DarwinBoot 交接开关（devicetree.py 的 options = config['payload']['adt']）。
+[payload.adt]
+# chip_id 已定案（2026-11-29）：207 = 0xCF，按 16 进制解析（devicetree.py:311 起）。
+# 依据不是猜：UniXNU-dby_w09 用同一个 OS profile（ipados-17.7.11-21H461，iPad7,1/j120ap），
+# chip_id = "207" 且该板已 device-verified 到锁屏。profile 里 [ipsw].chip_id = 32785（0x8011）
+# 是 IPSW 的 ApChipID，和 ADT 的 chip-id 不是同一个东西，不能拿来填这里。
+chip_id = "207"
+owned_memory_size = "0x100000000"   # 4 GiB 连续窗口，与 dby/alioth 同值。
+                                    # 已知代价：窗口覆盖 0x80000000-0x17FFFFFFF，里面含 0x9C000000
+                                    # 的 GOP 帧缓冲与 0xBBB00000 起的 69 MiB 固件洞。本 profile 的内核
+                                    # 不读 owned_memory_excluded_ranges，故先按 dby 的已验证口径走。
+                                    # 已知硬风险：GOP 帧缓冲 0x9C000000-0x9E3FFFFF（36 MiB）落在这个窗口内，
+                                    # 而 xnu-10063 不读 darwinboot-memory-excluded，排除表用不上。
+                                    # 花屏/撕裂优先怀疑这里，见 docs/08 第 8 节与 docs/04 第 5 条。
+root_match_volume_uuid = "04769D26-2CA0-4825-B443-E2E5F88300F2"   # iPad7,1/iPadOS 17.7.11 21H461 固定的 OS 卷 UUID（APFS 卷 UUID）。
+                                                                    # 与 dby/gts7xlwifi 同值（同 IPSW 通用）。依据：主仓库
+                                                                    # scripts/build-owner-os-policy.py 的 expected_uuid 就是它，且本板
+                                                                    # userdata-root.img OS 窗口内 offset 0x3e0c4f0 能精确搜到该 UUID。
+                                                                    # 50f8a67f 是本板容器 UUID（nx_uuid，换刷入会变），不能填这里。
+unique_chip_id = "required"         # 每次出镜像用 --unique-chip-id HEX 传板级种子
+packed_data_ramdisk = true          # 内核开 NATIVE_RAM_BLOCK 时必须 PackedRAMDisk
+
+# ---------------------------------------------------------------------------
+# 板级 ADT 覆盖（顶层 [adt.*]，不是 [payload.adt.*]）。
+# 只写"有本板证据"的三组，其余身份/安全状态/maxvnodes 全部沿用 OS profile。
+# ---------------------------------------------------------------------------
+[adt.product.string]
+model = "huawei,mrr-w29"            # [M] 2026-11-29：厂商 compatible 三串为
+                                    #     huawei,mrr-w29-va / huawei,mrr-w29 / qcom,sm8250；
+                                    #     原稿写的是下划线 mrr_w29，已按真机取值改正。
+
+[adt.product.u32]
+artwork-device-subtype = 2560       # 本板面板长边 2560（1600×2560，竖屏）
+thin-bezel = 1
+
+# 本板没有实体 Home 键（只有电源 + 音量），纯手势。
+[adt.buttons.string]
+compatible = "buttons"
+device_type = "buttons"
+
+[adt.buttons.strings]
+button-names = ["hold", "voldown", "volup"]
+
+[adt.buttons.u32]
+home-button-type = 2
+
+# 没有实现 suspend/resume：用原始根域策略输入，避免 CPU 永久停车。
+[adt.defaults.u32]
+sleep-disabled = 1

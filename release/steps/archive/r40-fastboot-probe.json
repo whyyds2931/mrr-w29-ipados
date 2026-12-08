@@ -1,0 +1,10 @@
+[
+  {
+    "args": [
+      "devices"
+    ],
+    "returncode": 0,
+    "stdout": "UDT6R21714000933\t fastboot\n",
+    "stderr": ""
+  }
+]

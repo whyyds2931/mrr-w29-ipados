@@ -1,0 +1,613 @@
+# MRR-W29 移植记录（porting record）。
+#
+# 状态口径（docs/porting/records.md）：
+#   planned           — 已写进仓库，但没有任何真机/主机证据
+#   implemented       — 代码与配置已落地，能构建
+#   host-verified     — 主机侧跑过（QEMU、静态检查、镜像校验）
+#   device-verified   — 真机跑过并留下日志
+#
+# 本板目前全部为 planned：设备不可达（LAN 不通、USB 串口只写不读），一个真机字节都还没读回。
+# 这份记录的作用是把"已知的未知"逐条钉住，让下一个人（或下一台机器上的自己）不用重新推一遍。
+
+schema_version = 1
+
+[device]
+name = "mrr-w29"
+soc = "SM8250"
+os_profile = "ipados-17.7.11-21H461"
+summary = "Huawei MatePad Pro 10.8 (2021), 8 GiB / 128 GiB, 1600x2560. Theoretical port scaffold: configuration, storage and packaging are written; every hardware value that needs the unit is marked TODO and tracked below."
+
+# ---------------------------------------------------------------------------
+[[area]]
+id = "configuration"
+status = "planned"
+evidence = []
+components = []
+paths = ["board.toml", "feeds.toml", "configs/**", "dts/**", "porting.toml", "README.md", "AGENTS.md", ".gitignore", "local.toml.example", "proprietary-files.txt"]
+inputs = [
+  "本机 GPT 实测（out/gpt4.txt，2026-11-28）：patch 0x2E200-0x3E1FF 256 MiB、preload 0x243E00-0x29B5FF 1,468,006,400 B、userdata 0x31B600-0x1D455FF。",
+  "同型号 Geekbench 条目：1+3+4 三簇、7.54 GB 可用内存 → 8 GiB 物理。",
+  "dby_w09 仓的 format 2 结构（同厂商同 SoC），作为字段清单的母本，不照抄数值。",
+]
+configuration = [
+  "board.name = mrr-w29，soc_source = sm8250，os_profile = ipados-17.7.11-21H461，kit = mrr_w29。",
+  "components 只选 11 项；ShengHidInput 与 ShengNovatekTouch 刻意不选（目录依赖把它们绑在一起，本板是 Goodix GT7382）。",
+  "payload 落点定为 preload 前 208 MiB，patch 保持现状（不定案到真正的 preload 审计之前，旧结论是 256 MiB）。",
+]
+procedure = [
+  "克隆本仓，复制 local.toml.example 为 local.toml 填本机路径。",
+  "在 UniXNU 主检出目录执行 ./unixnu defconfig mrr_w29_defconfig -D ../UniXNU-mrr_w29。",
+  "python3 scripts/porting-record.py check --device ../UniXNU-mrr_w29（本仓已过，13 个 area）。",
+]
+findings = [
+  "overlayfs 解析边界：preload 是 EROFS 902.7 MiB + 尾部 vbmeta，不是 FAT；把 payload 写进前 208 MiB 会抹掉厂商预装集合，但 avb flags=2 不拦。",
+  "ShengHidInput 的 dependencies 在 components.toml 里写死 ShengNovatekTouch，选它就会把一颗本板没有的触摸驱动拉进构建树。",
+  "board.toml 的 dram_size 与 dts 的 memory reg 必须逐字节相等，devicetree.py 会直接报错——这条在 dby_w09 上是踩过的。",
+]
+completion = [
+  "porting-record 校验通过；board.toml 无 TODO 值；dts 能被 dtc 编译；unixnu status --json 显示 target 解析成功。",
+]
+limits = [
+  "所有硬件取值（dram 上限、UFS stream、chip_id、面板时序、触摸引擎号）都还没在真机上核对。",
+  "defconfig 是裁剪版：VERIFIED_ROOT_PROBE / RAM_BLOCK / LEGACY_DISPLAY 全部关着，构建不出可开机镜像。",
+]
+next_action = [
+  "拿到设备后第一件事是 dump /proc/device-tree 与 /proc/iomem，把 board.toml 里 6 个 TODO 一次性填掉。",
+]
+
+# ---------------------------------------------------------------------------
+[[area]]
+id = "firmware"
+status = "planned"
+evidence = []
+components = []
+paths = ["proprietary-files.txt", "scripts/**"]
+inputs = [
+  "boot 槽（LUN4 sector 67334 起 96 MiB）现为原厂鸿蒙 boot.img；recovery 槽（LUN0 sector 146688 起 96 MiB，带 recovery_vbmeta）现为 U-Boot + FIT。",
+  "9008 救砖整包（5,143,277,300 B）在手，boot 刷坏可从 EDL 拉回。",
+]
+configuration = [
+  "首批不改 firmware：沿用现成的 edk2-msm UEFI（已在 recovery 槽验证能引导 SimpleInit）。",
+  "换 Mu-Silicium 的 Huawei Pkg 属于阶段 2 的可选项，只有 edk2-msm 起不来才做。",
+]
+procedure = [
+  "刷前先确认 fastboot devices 能列出、且 fastboot getvar current-slot 与预期一致。",
+  "刷完必须 fastboot reboot recovery（禁用 fastboot reboot，会进鸿蒙）。",
+]
+findings = [
+  "MRR 的 boot 槽没有 vbmeta 分区与之配对，recovery 槽的 vbmeta 只覆盖 recovery——这与 dby_w09 不同，刷 boot 的门槛更低。",
+  "2026-12-04 r31：用户确认r30菜单实体键仍无效。查明r30修正只在未刷boot中；改用UniXNU菜单前的driver注入，在preload加入MrrButtonsDxe.efi，connect=false，由驱动只断开同GUID旧MRR键盘并连接自身。GPIO6/RESIN/KPDPWR取值来自本机Linux和厂商PMIC ABI。AARCH64构建及含MDEPKG_NDEBUG的替换/失败分支模拟测试通过，实机按键待验收；详见docs/22-r31-gpu-start-keys.md。",
+  "2026-12-04 r32：用户报告r31按键仍无效且菜单有报错。UEFI CoreInstallMultipleProtocolInterfaces拒绝旧句柄仍持有的同DevicePath；新驱动使用独立末字节d9路径。公开GPIO头为GPIO6=enum5，前轮一基协议断言撤回；SM8250 PmicDxe二进制未找到该GPIO GUID。preload改用MRR Linux SPMI v5只读observer：PON0810 bit0/bit1、GPIO6 c510 bit0 active-low；沿用r31 XNU已实测PON查询，200us上限且超时不复用通道。AARCH64/QEMU回归覆盖三键、重复路径拒绝、总线错误与超时，仍待实机。",
+  "2026-12-04 r33：用户确认r32菜单键仍无效。确定驱动错将ConsoleOutDevice d3b36f2c当作ConsoleInDevice，ConSplitter不能接入；改用EDK2标准gEfiConsoleInDeviceGuid d3b36f2b，INF补依赖。测试新增安装协议/输入接入边界，两个编译变体均通过。UniXNU追加有界mrr-uefi诊断至XNU USB，记录UEFI/注入成功失败和首条错误。见docs/24-r33-console-input-gpu-submit.md。",
+  "r33完整kernel/package/payload、最终FAT回读与15项checker通过；镜像208MiB/SHA25630a3a8b3e34d54d9c0e42830d9410743fcf0aa28dfc425584dc6c02f7dae34ab。按键EFI标准输入GUID及新菜单诊断字符串已核验。尚未刷入；fastboot/串口均未枚举，等待用户重新进入fastboot后仅刷preload。",
+  "r33于12:45核验身份/容量/SHA后仅刷preload，Sending4.562s/Writing0.865s/reboot均OKAY。用户实机确认音量键、电源键均正常；USB UEFI24/loaded1/failed0/error=none。菜单按键修复已验收，见docs/24-r33-console-input-gpu-submit.md。",
+]
+completion = [
+  "真机进入 SimpleInit 菜单，且能从菜单回到 recovery（回退路径存在）。",
+]
+limits = [
+  "没有验证过 edk2-msm 在本板 UFS/面板上的行为；面板不亮时无法区分是 UEFI 挂了还是背光没开。",
+]
+next_action = [
+  "先在 recovery 槽上做一次不改分区的引导测试，确认 UEFI 能枚举 UFS 与 GOP。",
+]
+
+# ---------------------------------------------------------------------------
+[[area]]
+id = "cpu"
+status = "planned"
+evidence = []
+components = ["ArmDTPlatform", "ArmCpu"]
+paths = ["dts/**", "feeds.toml"]
+inputs = [
+  "1×A77@3.19 + 3×A77@2.42 + 4×A55@1.80（三硬件簇）。",
+  "kona 的 SGI 到不了从核，IPI 是软件挂起的 SPI；每个核要在 initCPU 里给自己发一次。",
+]
+configuration = [
+  "dts 把 8 核全开；cluster-type 压成 E(0..3) + P(4..7)，与 native-smp-type-clusters.patch 成对生效。",
+  "feeds.toml 把 ArmCpu 换到 xVanTuring/ArmCpu@a9c4585（目录默认钉不会调 ml_cpu_init_completed）。",
+  "payload 带 sheng-smp=1、armcpu-spi-ipi=1、armcpu-self-ipi=1。",
+]
+procedure = [
+  "先单核启动（dts 只留 cpu0），确认串口有输出、timer 正常。",
+  "再放开 8 核并观察从核是否上线、跨簇迁移是否发生。",
+]
+findings = [
+  "两簇压平是有损的：真拓扑三簇，prime 与 gold 被合并后调度器看不到它们之间的差异。",
+  "IPI 参数缺一条的表现不是 panic，而是从核永远不上线——很容易被误判成电源问题。",
+]
+completion = [
+  "8 核全部上线，负载能在 P/E 之间迁移，串口无 spurious 中断。",
+]
+limits = [
+  "没有任何真机证据；簇压平的代价还没测。",
+]
+next_action = [
+  "真机第一轮只开 cpu0，拿到第一行 kprintf 之后再谈多核。",
+]
+
+# ---------------------------------------------------------------------------
+[[area]]
+id = "memory"
+status = "planned"
+evidence = []
+components = []
+paths = ["dts/**", "board.toml"]
+inputs = [
+  "8 GiB 物理（Geekbench 7.54 GB 可用）。",
+  "dby_w09 用 4 GiB 的 DarwinBoot 连续窗口（owned_memory_size = 0x100000000）。",
+]
+configuration = [
+  "dts memory reg = <0 0x80000000 2 0x00000000>（8 GiB）；payload.dram_size = 0x200000000，两者必须相等。",
+  "payload.adt.owned_memory_size = 0x100000000（4 GiB 窗口），不写就是 256 MiB 默认窗。",
+]
+procedure = [
+  "真机读 /proc/iomem 与 UEFI memory map，核对起始地址与可用上限。",
+]
+findings = [
+  "dby_w09 同型号有 6/8 GiB 两个版本，dram_size 必须按机取；照抄会直接错位。",
+  "8 GiB 若写成单 bank 但实际被 carveout 切成两段，XNU 只会看到第一段——表现为「内存只有一半」。",
+]
+completion = [
+  "内核打印的物理内存范围与真机 iomem 一致，且 DarwinBoot 交接窗口不越界。",
+]
+limits = [
+  "起始地址 0x80000000 与单 bank 假设都来自平台惯例，未取证。",
+]
+next_action = [
+  "优先取 /proc/iomem；这一项错了会让后面所有日志都消失。",
+]
+
+# ---------------------------------------------------------------------------
+[[area]]
+id = "storage"
+status = "planned"
+evidence = []
+components = ["ShengUfs", "VirtioMmioBlock", "VerifiedRoot", "RamBlock", "SoftwareAES"]
+paths = ["board.toml", "configs/**", "scripts/**"]
+inputs = [
+  "UFS host @0x1d84000（0x3000）、PHY @0x1d87000（0x1000），见 sm8250.dtsi。",
+  "userdata 104.66 GiB 里是 iPadOS 的 OS/SystemOS 双卷 + 尾部 Data 窗口。",
+]
+configuration = [
+  "首批 native-ufs-probe=10：只读探针，不发布 IOBlockStorageDevice。",
+  "UFS stream 按 SM8250 惯例填 0x0e0 / 0x4e0，标注 TODO 待真机核对。",
+  "切 root 时需要同时打开 VERIFIED_ROOT_PROBE + SHENG_PMGR + native-ufs-root=1 + sheng-pmgr=2。",
+]
+procedure = [
+  "先 probe 读 bring-up 与分区表；拿到 SHNGROOT 种子后再切 root。",
+]
+findings = [
+  "没有 VERIFIED_ROOT_PROBE 时 NativeUfs 走 probe-only 分支，永远不发布 IOMedia，十轮 ROOTDEVICETIMEOUT 后 panic——这是 dby 记录里的原话。",
+  "2026-12-03 真机 native-ufs-probe=11 屏幕取证：manifest status=0、windows=2，OS/SystemOS 的 offset、size、SHA 均匹配，两个窗口首块 read=1；NativeUfs.cpp:2649-2659 随后按探针设计主动 panic。",
+  "root_match_volume_uuid 匹配 iPadOS 17.7.11 OS 卷 UUID 04769D26-2CA0-4825-B443-E2E5F88300F2；50f8a67f 是本次 SHNGROOT 的 APFS 容器 nx_uuid，不能混用。",
+  "69.9 MiB policy 拆成 key、OS、SystemOS、table 四个 Mach-O 输入后 ld64 仍崩，排除单对象/单段过大是充分原因；最终二分到 ShengPlatformPower.late.o：LLVM 14 objcopy 删除 __mod_init_func 后留下 size=0、nreloc=1 的畸形 section。改为把该指针原位改名为普通 __mod_init_late、保留重定位并显式导出晚注册函数后，ld64-956.6 不再段错误。",
+  "NativeUfs 是首个 IOStorageFamily 绝对地址提供者，bindings 必须为 strong external；对它误用 --subset 会把 .set 生成为 non-external weak absolute，导致 12 个 IOBlockStorageDevice/IOMedia 符号全部未解析。后续 Virtio/RamBlock 继续复用首个强绑定。",
+  "当前 NativeUfs feed 只有 FUA durable write、无 cached-write 入口；兼容层将 cached 调用保守回落到 durable write。ml_static_mfree_prepare 不存在时返回 false，保留 loader seed；旧单-manifest 的 offline-owner-root-check 自测入口为空实现，实际 OS/SystemOS 认证仍由 NativeUfs 与 policy bundle 执行。",
+  "2026-12-03 r2 已只刷 preload 并真机切 root：UFS/APFS 已越过，但因 payload 漏 kernel.macho.trustcache，launchd 在 kauth_proc_label_update_execve 的 label transition 以 OS_REASON_EXEC/SECURITY_POLICY（namespace 9/code 8）被拒。",
+  "2026-12-03 r3 补入 Apple 21H461 原版 Static+System TrustCache bundle（sha256=7416ca4f...）后，launchd namespace 9/code 8 消失，前进到 AMFI: No PMGR（ConfigurationSettings.cpp:235），证实 TrustCache 根因闭环。",
+  "2026-12-03 r3 的 PMGR bridge 虽已链接且参数 sheng-pmgr=2 存在，但最终内核对 _sheng_pmgr_run 的 BL 调用为 0；设备 patch series 漏了 sheng-platform-power.patch。r4 加回该补丁后，新 prelinked kernel sha256=00cf7c4f...，机器码验证唯一调用点 0xfffffff00bcdecac；payload sha256=6931d9a8...，已再次只刷 preload，等待屏幕确认下一卡点。",
+  "2026-12-03 r4 真机已越过 AMFI: No PMGR，新的前端故障是 userspace panic: boot task failure: tzinit - exited due to exit(30)。r4 未携带 Data ramdisk，且 OWNER_DATA_MOUNT 仍关闭；这与官方 native RAM Data checkpoint 中 timezone symlink 需要可写 /private/var 的判据一致。",
+  "2026-12-03 Data initrd 二分：同一份 Data-mount 内核不带 initrd 时能运行到 kern_exec.c:8190 并按预期报 offline scratch Data mount failed: 2；携带逻辑 8 GiB/1.07 MiB packed seed 与逻辑 32 MiB/0.995 MiB packed seed时都在 DarwinBoot hand-off 后静默停住。因此当前卡点不是大盘模式、持久后端或卷 UUID，而是 PackedRAMDisk 触发的 IOKit/NativeRamBlock 早期路径。",
+  "已生成 r7 bsd_autoconf 返回探针：同一 32 MiB seed，_bsd_autoconf 返回后 6 秒 PSCI reset。若真机自动重启则 IOKit 已返回；若仍停在 hand-off 帧则下一轮在 NativeRamBlock::start 内分段定位。r7 是诊断产物，不计入 hardware-tested。",
+  "r7 已于 2026-12-03 13:42 只刷 preload 成功（212992 KiB，Sending/Writing/reboot 均 OKAY）；重启 20 秒后主机无 USB 枚举，等待屏幕确认是否发生 stage-4 周期性重启。",
+  "r7 真机未进入内核：菜单明确显示 drivers 0 loaded，XNU entry returned Unsupported。回读发现手工补入的 DarwinBoot.efi 误放在 EFI/Boot；已验证 r6 与 MatePad 11 firmware-loader 口径要求 EFI/UniXNU/DarwinBoot.efi。已生成修正版 r7b（sha256 864919ed...），保留同一 seed 与 bsd_autoconf 返回探针，待只刷 preload。",
+  "r7b 已于 2026-12-03 13:54 只刷 preload 成功（Sending 4.556s / Writing 0.836s / reboot OKAY）；重启 20 秒后主机无 USB 枚举，等待屏幕确认 bsd_autoconf 返回探针。",
+  "r7b 真机按探针设计自动重启，证明 bsd_autoconf 已完整返回：PackedRAMDisk 的 NativeRamBlock start、seed 导入与 IOKit 匹配均未卡死。r6 静默停顿在后续 root/Data 挂载或 PID 1 路径；下一探针放在 load_init_program 内 native_owner_data_prepare 返回后。",
+  "本机没有可回读的 .dbr/.cdr 或旧 dby payload；WQSQW/dby-w09-data-seed 的成功 run 42412122118 已过 1 天 artifact 保留期（artifacts=0，Actions caches=0）。在真实 21H461 Data seed 字节到手并核对 APFS volume UUID 前，不用实验 mkapfs 空卷冒充生产 seed。",
+  "2026-12-03 找到公开仓 zhyukun/miro-data-seed@b00f76cf 的 21H461 8 GiB seed（sha256=16975fb5...）；但 MRR 当前没有 sheng-data-persist 后端，NativeRamBlock 的 >2 GiB 大盘模式在首次写入时会等待持久存储，不能直接用于当前验证。",
+  "公开 luofen159/unixnu-seed/owner-data.dbr 同样来自 21H461 工作流；解析为 32 MiB、卷名 OwnerData、UUID=7F00D031-C00B-4368-A3FF-D4788A1323D6，本轮改为采用以避开当前大盘持久后端缺口。",
+  "2026-12-03 根据全量 r5 与无 seed 二分：无 seed 镜像能进入 kern_exec 并报预期 ENOENT；带 8 GiB seed 在 hand-off 后卡住，符合 NativeRamBlock 大盘无持久后端的写入门。改用 luofen159/unixnu-seed 的 32 MiB 真实 Apple seed，UUID=7F00D031-C00B-4368-A3FF-D4788A1323D6、sha256=20cc7b721b78b722c1039c1c8e5c0e503e0c9f2ecbf6f077e054cafe2d00328，使当前内核走可写 sparse 路径。",
+]
+completion = [
+  "probe 能读出 6 个 GPT 分区；切 root 后 IOFindBSDRoot 成功、OS 卷挂上。",
+]
+limits = [
+  "本板 userdata 现被 Arch Linux 占用，写 OS/SystemOS 窗口会毁掉现有系统——这一步没有任何回退。",
+  "采用的是公开项目生成的通用 21H461 首装 Data seed；32 MiB 版本可走当前可写 sparse 路径，但在 MRR-W29 上的挂载与 tzinit 行为仍须真机验证。",
+]
+next_action = [
+  "用已核验的 miro 21H461 seed 重编 r5；验证 ADT/RamBlock/PMGR/TrustCache 与无 ShengHidInput 后仍只刷 preload，观察 tzinit 是否越过。",
+]
+
+# ---------------------------------------------------------------------------
+[[area]]
+id = "display"
+status = "implemented"
+evidence = [
+  { kind = "source", reference = "docs/08-显示链路-otm1901a.md", result = "面板时序、双链路、DSI PHY 14+6 字节寄存器、上电语义（reset 不脉冲、DCS 0x11->0x29）全部落到本仓" },
+]
+components = ["GopFramebuffer"]
+paths = ["package/**", "scripts/**", "board.toml", "docs/08-显示链路-otm1901a.md"]
+inputs = [
+  "面板 AUO OTM1901A（auo,otm1901a-mrr-w29），1600×2560@60，pixel clock 322,884,480 Hz，htotal 2014 / vtotal 2672。",
+  "双 DSI 绑定，每条 link 4 lane、RGB888、video+burst+LPM；单链路 800 px，横向 porch 由 host 折半。",
+  "DSI PHY timing 14B + lane 6B 逐字节来自华为 ABL 寄存器 dump（mainline 公式与 vendor 1080p blob 都会黑屏）。",
+  "dby_w09 用 legacy 后端（offline-legacy-*）把 GOP 帧缓冲交给 IOMobileFramebufferLegacy。",
+]
+configuration = [
+  "offline-mobile-graphics-load=1 首先加载 IOMobileGraphicsFamily，再由 register / gop / validate / unit-scale / pm / transfer / cpu-present / phase=4 启动 legacy 后端。",
+  "unit-scale 先按 2（800×1280 逻辑点）；1 会让 UI 缩到一半。",
+]
+procedure = [
+  "GOP 起屏 → 观察 DISPLAY stage 是否离开 0 → 再看 backboardd 是否能打开显示服务。",
+]
+findings = [
+  "QEMU 只能出 1280×800，竖屏 1600×2560 无法在主机侧验证（4 组配置全失败，已定性）。",
+  "2026-12-04 r31实测6帧成功复制/retire，每帧16384000字节，last30097/mean30595/max31706微秒。r32依据本机Linux simplefb ioremap_wc增加fb-wc=1，仅改变GOP RAM scanout映射，不改显示寄存器；映射失败退回原device模式，日志报告requested/actual cache。速度改善需r32实机计时，尚不等于GPU加速。",
+  "2026-12-03 r20照片1796308537283.jpg（223秒）：BL stage4 pair455 initial74/74 req455 errors0 last0 timeouts0 done30，驱动确认两颗读回一致，用户明确反馈左右亮度已一致；更新实机记录，双背光问题本轮验收通过。SpringBoard p26/backboardd p147仍在，COPY6次成功retired6，尚未验收到锁屏/持续画面。cryptexd sig6/ns18(LIBSYSTEM)/sub2，因缺少abort文本暂不归因为停帧根因。",
+  "r19照片1796307036547.jpg：120秒IRQ/进程采样仍运行，SpringBoard/backboardd存在，显示COPY6次成功并retired6；非已证明整机硬死锁。BL stage2 initial74/-1 errors124 last0x102 done12，第二路持续总线错误且服务未发布。r20按pinctrl-msm.c修正EGPIO_ENABLE语义：PRESENT时置bit12取得TLMM控制权，旧代码清bit12实际让出控制。依据kona-pinctrl.dtsi和sm8250 PINGROUP显式设GPIO115/116(QUP2,NORTH)、60/61(QUP11,SOUTH)为mux1/2mA/bias-disable，增加寄存器回读。生产函数测试通过，详见docs/11-r20-gpio-ownership.md。",
+  "r20最终gpio-usb镜像已构建/预链接/FAT回读校验，sha256=b1511f1bbe51640b27f289da9ee64d4d3a8ac7d0effb5a681cb54822714e9604，含GPIO修复与真实USB状态。2026-12-03 22:31北京时间按用户授权仅刷UDT6R21714000933的preload，刷前哈希一致，Sending 4.580s/Writing 0.912s均OKAY、退出码0，22:31:25 reboot OKAY；更新文档以记录实际刷入结果，等待背光与USB实机验证。纯GPIO候选gpio-ownership-r20已被此版本取代，未刷。",
+  "2026-12-03 r19：用户报告苹果标志长期停滞且左右亮度不同。厂商 kona-qupv3.dtsi 确认 0x988000 为 wrapper0 SE2，gcc-kona.c 对应 vote bit12/halt 0x1726c，旧代码误用 SE3。改正时钟并按本机已验证 mrr_rt8555 驱动实现连续3字节亮度写+读回、保留高位、闪烁码处理、双路初始化屏障与失败退避，不再把失败记成成功。生产状态机主机故障测试通过；启用真实进程/退出/帧/背光状态页，15秒无新帧恢复显示，未增加复位探针。详见 docs/10-r19-backlight-status.md，构建及真机验证待完成。",
+  "dby 的教训：unit-scale 与 UI 大小直接相关，和闪屏无关；改它之前先确认闪屏的归因。",
+  "面板侧最反直觉的一条：reset 不能脉冲。ABL 交棒前已初始化 DDIC，内核只保持 reset 释放；按常规时序拉低再拉高会让 DDIC 回到未初始化状态、屏幕从此不出图。",
+  "早期 2-lane 写法会让 DDIC 永不锁帧（屏幕全黑），必须 4 lane × 2 link。",
+  "亮度通道是两颗 RT8555：i2c-11/0xA8C000/0x31/GPIO10 与 i2c-2/0x988000/0x31/GPIO154，10 位 0..910；KTZ8866 不在本板，RT8555 也不是面板偏压。真机 mrr_rt8555 已确认两路同步。",
+  "2026-12-03：GOP legacy 显示归档已接入 MRR 专用 LegacyDisplayProbe、KeyStoreProbe、双 RT8555 背光和 NativeGOPPresenter；Apple ld 段错误定位为旧 late-staging shim 清零 __mod_init_func 的地址/大小却保留 S_MOD_INIT_FUNC_POINTERS 元数据。改为保留布局、改名 __late_init 为普通数据并显式导出构造器后，完整 XNU 链接通过。",
+  "2026-12-03：无 Adreno/BootProgress 组件时，显示归档所需的 fence/trace/scanout hooks 由 MRR LinkStubs 提供明确弱 fallback；未引入 ShengHidInput 或其他板外硬件驱动。",
+  "2026-12-03 r17 真机仅保留 DarwinBoot handoff 画面（用户照片 1796285829855.jpg、1796285817790.jpg），不是已证明的内核入口卡死。对照 dby_w09、gts7xlwifi 和 elish 后发现：MRR 参数缺少 offline-mobile-graphics-load=1；本次生成的 bsd_init.c 在缺参时直接返回，native_legacy_display_probe 不执行，late_probe 的 pendingLegacyDisplay 为 null。r18 补齐该加载门，保留其余运行配置；详见 docs/09-r18-display-load.md。",
+  "r18 payload-mrr-w29-display-load-r18.img 已构建并完成 FAT 回读，sha256=7489ba04dc6b819607bf8f6a77c45504fb5afd6d332fd4d22310202f01da43e4；仅新增显示加载参数和版本标题，内核/EFI/TrustCache/Data seed 不变，ADT 仅随机种子变化。刷 preload 在 Sending 阶段 USB error 31 失败，未到 Writing；后续查询 error 121，尚未刷入验收。",
+  "r18 随后重试成功：用户要求重新检查后，同一设备立即返回 product=kona、preload=0x57800000；重新确认镜像哈希后仅刷 preload，Sending 212992 KB OKAY（4.567 s）、Writing OKAY（1.273 s）、退出码 0，reboot OKAY。已刷入，显示接管结果待用户实机反馈。",
+  "r18 实机后续更正：用户等待后，原交接画面及色带被黑底白色苹果启动标志替换（1796304659963.jpg），并报告停留 2～5 分钟。已出现新的启动绘制，但无锁屏、SpringBoard 或 CPU 存活证明；当时主机无 XNU 日志串口/相关 USB 枚举，也无 fastboot。不能再记为同一 handoff 卡点，也不能仅凭静态标志认定整机死锁。",
+  "r19 构建/预链接、生产状态机与模式2持续运行测试、FAT回读校验通过。补齐实际 XNU 观测调用补丁并移除 dby 触摸/闪光灯调用，确认采样/退出/显示函数为真实强符号。镜像 sha256=4b78c3ebbe678b8d07d2f9d87786c6d3dbd8804101ab563ffd43f83f3cd4b58a；device kona/preload=0x57800000，2026-12-03 仅刷 preload：Sending OKAY 4.564s、Writing OKAY 1.019s、reboot OKAY。实机亮度及启动状态待反馈。",
+  "面板 ±5.5V 偏压来自 bl_vddpos_5p5/bl_vddneg_5p5 两个 regulator-fixed（GPIO130/131），与 RT8555 无关。",
+  "上电序列：拉高 enable 等 30ms，11 个初始化写，0x08=0x70 选 I2C 调光，再写 0x04/0x05。",
+]
+completion = [
+  "真机屏上出现 UniXNU 菜单文字，且亮度可调。",
+]
+limits = [
+  "GOP legacy 和双 RT8555 已编译链接；r17 缺少显示家族加载参数，尚无 XNU 用户态画面接管或背光调节的真机验收。原生 DSI 未实现。",
+]
+next_action = [
+  "用无 reset probe 的正常镜像只刷 preload，观察显示后端是否接管 GOP；随后再按 DISPLAY/AKS/用户态服务证据决定是否进入原生 DSI。",
+]
+
+# ---------------------------------------------------------------------------
+[[area]]
+id = "input"
+status = "implemented"
+evidence = [
+  { kind = "source", reference = "docs/16-r25-gt7382-touch.md", result = "本机Linux协议与板级来源、独立GT7382/HID实现、20000次差分及故障测试；实机待验收" },
+]
+components = []
+paths = ["dts/**", "package/**"]
+inputs = [
+  "触摸 GT7382（Goodix，I2C），本板唯一指针输入；电源键 + 音量键。",
+  "目录里只有 Novatek / Focaltech 两套触摸实现，没有 Goodix。",
+]
+configuration = [
+  "mrr-touch=1 启用独立板级 GT7382/HID 实现，build-mrr-touch.py 审计原版 IOHIDDevice ABI 后加入显示归档；不选择 ShengHidInput/Novatek。",
+  "QUP wrapper1 SE5 0xa94000，0x5d，GPIO36/37 SOUTH mux1；r27初始化19.2MHz源/400kHz，r29按本机Linux/华为MRR资料请求ldoa13=3008mV与ldoc1=1800mV，释放GPIO38复位后等440ms；触摸仅PID/坐标读与ready ACK，不更新固件。",
+]
+procedure = [
+  "先读厂商 dts 拿到 I2C 引擎号、地址、复位/中断 GPIO，再写 probe。",
+]
+findings = [
+  "2026-12-04 01:41 r29已完成全部构建/ABI/镜像回读/checker并仅刷preload成功（Sending4.577s/Writing1.166s）。实机首次PID即7382，stage4/tries1，t116已frames469/reports467/attempts467/errors0/timeouts0/bad0/stopped0，HID service1；六次供电请求rc0，SDA/SCL由低变高、reset输出高；copy=retired6/背光455。已请求用户点按/上滑，UI交互尚待验收。镜像SHA20be48094eb0f02c5936c28c6eeda6b485093565a1808e33f22b1814b0593675；采集mrr-live-20261204-014151。",
+  "2026-12-04 r28实机WriteDone超时：seen40000000/tx0/rx0/active41/IOS0，GPIO36/37为mux1但电平0，reset38与IRQ39仍输入下拉。r29按本机Linux/华为MRR资料补3.008V/1.8V供电和reset10ms低/440ms释放等待；复用有界通用RPMh transport但只允许MRR两rail六次固定请求，cmd-db动态核验资源，不用参考机型电压/触摸协议。电源模型ASan/UBSan与原触摸测试通过，见docs/20-r29-touch-power.md。",
+  "2026-12-04 01:32 r28完整构建/ABI/预链接/FAT回读/15项checker通过，SHA2566ce4d389b2d72259842c54a9a4530dd3664e6aba387ddf36f25a793802826ee2。身份和容量核验后仅刷preload，Sending4.588s/Writing1.205s均OKAY，reboot成功；采集mrr-live-20261204-013229，见docs/19-r28-touch-fifo.md。",
+  "2026-12-04 r27已仅刷preload并USB确认：DFS21/槽0表项1，M_CLK21/SCL502c16回读成功、setup result0；PID事务20次超时并停止，触摸仍不可用。Linux源码复核发现遗漏RX_RFR水位与本SE DMA_GENERAL_CFG clock gating，r28补齐（按HW_PARAM_0深度核验，RFR写回校验），保存超时前phase/seenIRQ/IOS/FIFO/CMD及GPIO36..39状态，并修正PID失败尝试计数。主机ASan/UBSan通过，完整构建通过；未据超时盲写PMIC或复位。",
+  "2026-12-04 r26实机确认触摸硬阻断为SCL_COUNTERS=0，IF_DISABLE/active/RX/DMA/GSI/FIFO均0，result102、PID未读；电源键PM8150v50010000/APID13持续读取无错误，已观察6个HID成功报告，唤醒效果仍待用户确认。r27依据本机Linux GCC/RPMh/RCG2/GENI驱动补SE5专属源与400kHz时序初始化，DFS开启时核验并选择XO槽，否则独立RCG有界UPDATE；保留校验/失败停用、无PLL及共享wrapper修改。ASan/UBSan通过，完整构建及回读通过，见docs/18-r27-touch-clock.md。",
+  "2026-12-04 01:13 r26已构建/预链接/HID ABI/FAT回读与15项checker通过，镜像sha2565341c51c5594ff7c6fe6ef365c27c77aec6571939c0b7c4d7efe8275c1e6929a。设备身份与哈希核验后仅刷preload，Sending4.593s/Writing1.192s均OKAY，reboot成功；USB采集mrr-live-20261204-011358。",
+  "2026-12-04 r26：用户更正r25已进锁屏随后黑屏，日志t302背光req0/pair0、t307正常空图层reason5，USB持续600秒正常，非已证明整机死锁。针对r25初始化假设补触摸SE受控cancel/abort→FIFO接管/残留排空与明确寄存器快照；独立HID生命周期让触摸失败不影响PM8150实体电源键。电源键基于本机DTS/pm8941-pwrkey/spmi-pmic-arb v5，只读SID0/PON0810 bit0并消抖后发送Consumer Power，无PMIC写/假按键/禁服务。主机ASan/UBSan通过；完整构建及实机待验收，详见docs/17-r26-input-handoff.md。",
+  "2026-12-04 00:57 r25按用户指令仅刷preload：身份UDT6R21714000933/kona/0x57800000、SHA一致，Sending4.589s/Writing1.085s均OKAY，reboot成功。USB恢复并采得stage=-3/cfg03000011/PID0/tries0/frames0/reports0；触摸prepare拒绝，尚未读PID，不能标触摸可用。I2C协议3与时钟启用已确认，剩余FIFO禁用/SCL0/主命令busy/RX残留未区分；应针对接管状态修复，不能盲目放开校验。",
+  "2026-12-04 r25：依据本机最新 Linux touch-rate IRQ 驱动、sm8250.dtsi、pinctrl-sm8250.c、gcc-sm8250.c 实现 GT7382→HID。独立有界 FIFO 引擎可读83字节，不修改双背光传输；250us 活跃定时器/4ms idle，无 IRQ 自旋；25ms超时 cancel→abort，未确认 abort 永久停止触摸。PID7382核验后才读取帧；校验和、坐标、重复ID与pen处理，硬件ID稳定映射Apple路径0..9，满十指替换先释放旧路径。20000次对照实用Linux解码器和FIFO/timeout故障测试通过ASan/UBSan；构建与真机验收待完成。",
+  "2026-12-04 r25最终镜像已通过完整内核/预链接、原版HID ABI、FAT回读和15项checker；sha256=a6a538541ed6a6fa575b33d1d2436746d3aa1b8fc5fda610f7cf09941b32ecdd，208MiB，args656字节。GT7382入口为强符号，r24 Data/EFI/trustcache保留，尚未刷入，待设备恢复fastboot。",
+  "ShengHidInput 的目录依赖会拉Novatek；r25绕开该catalog项，直接在本机package构建独立HID实现。",
+  "dby 的触摸注释里有一条通用教训：DriverKit 会抢匹配，必须 dk=0 才走内核内 IOHIDEventDriver。",
+]
+completion = [
+  "GT7382 上报单点/多点触摸，SpringBoard 能响应手势。",
+]
+limits = [
+  "没有 GT7382 的寄存器手册，只有 Linux 驱动的帧格式可参考。",
+]
+next_action = [
+  "完成 r25 原版 ABI 与镜像校验，仅刷 preload；通过 MRR TOUCH 的 PID/frames/reports/service 和人工触摸验证，未实机确认前不标 device-verified。",
+]
+
+# ---------------------------------------------------------------------------
+[[area]]
+id = "gpu"
+status = "implemented"
+evidence = [
+  { kind = "source", reference = "docs/gpu-a650-mrr.md", result = "MRR Linux DTS, firmware provenance, register windows, and staged runtime policy." },
+  { kind = "source", reference = "package/GpuFirmwareA650.c", result = "Generated MRR GMU/SQE/zap firmware provider with byte counts and SHA256 values." },
+]
+components = ["NativeAdrenoA650", "AdrenoFirmware", "AdrenoPM4", "ArmSmmu4K"]
+paths = ["dts/**", "package/GpuProbe.cpp", "package/GpuPowerBoard.h", "package/GpuFirmwareA650.c", "drivers/Adreno650/**", "kits/{AdrenoFirmware,AdrenoPM4,ArmSmmu4K,pipa}/**"]
+inputs = [
+  "Adreno 650（kona），GPU/GMU/gpu_smmu 三个节点在 MRR Linux DTS 中启用；GPU 0x03d00000、GMU 0x03d6a000、GPUCC 0x03d90000、SMMU 0x03da0000、RSCC 0x03de0000。",
+  "MRR Linux gpu_mem = 0x8681a000 + 0x4000；GPU IRQ 为 Linux SPI 300。",
+]
+configuration = [
+  "CONFIG_XNU_NATIVE_ADRENO=y，归档由 scripts/build-adreno650.py 生成 build/adreno740/libAdreno740.a（沿用现有 XNU 链接硬门名称）。",
+  "r33使用pipa-gpu=11、pipa-gpu-perf=7，r32 mode9实际命令成功后继续本机zap/IRQ/用户客户端；pipa-ddr-vote=0，不接管显示scanout或提供Metal。",
+]
+procedure = [
+  "先运行 scripts/gen-gpu-firmware-a650.py，再运行 scripts/build-adreno650.py 和完整 XNU 构建。",
+  "真机日志读取 MAP/GPB rows，确认 CX/GPUCC/SMMU 状态后才提升到 mode 5/6；mode 9+ 需要独立的 MRR GPU command/fence 证据。",
+]
+findings = [
+  "r29 没有原生 GPU，legacy display 只能 CPU copy；这与用户反馈的严重卡顿相符。",
+  "r33实机mode11通过：ZAP认证及退出secure成功，IRQ attach0/NOP fence1/count1>2，PUBLISH两轮4/4，sub3/3/timeouts0/poisoned0。系统Metal合成仍未接入。kernel.json的原版IOGPUFamily text SHA匹配现有ABI审计记录，需进一步核验IOAcceleratorES，不能仅因没有名为IOAcceleratorFamily2的模块就判定父类不存在。",
+  "r33连续USB采集180秒完成：236293bytes/SHA2566ec2a584ded10936b3572cc6616e40f707a74cf5675731f6e0d16496776ab03a，HELLO+5 STATUS均OK。copy=retired5、mean30262us，无提速证据；触摸初始化正常但reports0，人工交互待回复；watchdogd仍SIGTRAP。",
+  "2026-12-04 r32：180秒USB日志218147bytes，HELLO+5 STATUS OK。GPU mode9/start0/step99，GMU固件/HFI/GX/上下文均成功，CP marker=a6500c0d、rptr=wptr=1b、hwfault0；FSR400仅FORMAT位非fault。SCANOUT400，copy mean30000us/16384000bytes，未显著提速。r33纠正旧Samsung zap地址为MRR Linux8681a000+4000后推进mode11，两轮用户客户端自检仍待真机。",
+  "A650 端口复用同 SoC 的地址/寄存器流程，但不照搬 MatePad 11 的板级电源常量；MRR 固件和 Linux DTS 作为输入。",
+  "2026-12-04 r30 全新构建后仅刷 preload 成功；补记真实硬件证据，避免把构建成功误当 GPU 加速成功。USB COM31 连续采集120秒，STATUS三次OK，SpringBoard/backboardd存在，display copy=retired=5；未取得GPU MAP/GPB行，触摸frames=2/reports=0，watchdogd出现SIGTRAP退出，原因未定。详见docs/21-r30-gpu-keys.md。",
+  "2026-12-04 r31：定位r30无GPU日志原因：LegacyDisplayProbe调用sheng_gpu_power_probe弱空函数，实际A650 native_gpu_probe没有调用者。改为晚初始化调用native_gpu_probe，并从既有USB监视线程输出缓存状态及CPU显示复制耗时。完整内核和prelink的符号/反汇编确认真实强实现与调用分支；mode仍为3，Metal/IOAccelerator和命令提交未开启，不能声称已解决卡顿。",
+  "2026-12-04 r31仅刷preload成功。USB连续180秒156106字节sha256=896290cf97bea6d7c727bef36a5dd1c6defca9cd9b674d3159bbf5e094cb2dbd，HELLO及5次STATUS OK。GPU mode3/start0/step99，MAP7f，cx1/clocks1/SMMU正常；触摸reports3558/errors0，SpringBoard/backboardd存在。r32推进GMU/GX/CP，移除参考端口SMR5/sCR0试写与apps-SMMU探测，仅使用本机Linux路由和已验证固件；时钟/固件/上下文失败则停止后续阶段。",
+]
+completion = [
+  "r32仅刷preload并实机确认GMU/HFI/GX及CP命令执行；CPU读回标记a6500c0d。详见docs/23-r32-gpu-cp-scanout-keys.md。",
+]
+limits = [
+  "r32 mode9命令通过，copy仍约30ms。r33用户客户端提交/IRQ待真机；Metal/IOAccelerator和用户态插件未集成，系统图形加速未完成。",
+]
+next_action = [
+  "验证r33 ZAP/IRQ/PUB两轮和LIVE提交计数；查明用户态插件与21H461 IOAccelerator ABI接入条件，再推进实际渲染和呈现。",
+]
+
+# ---------------------------------------------------------------------------
+[[area]]
+id = "network"
+status = "planned"
+evidence = []
+components = []
+paths = ["dts/**"]
+inputs = [
+  "QCA6390（Wi-Fi 6 + BT 5.1），走 PCIe0/1。",
+]
+configuration = [
+  "不启用：pcie 节点保持 disabled，mhi/ath12k 组件未接。",
+]
+procedure = [
+  "阶段 5：先枚举 PCIe，再上 MhiBoot，最后 Ath12kWifi。",
+]
+findings = [
+  "dby/alioth 的记录里网络是 planned；先把系统起来再谈网络，比反过来省时间。",
+]
+completion = [
+  "Wi-Fi 能扫描并关联，BT 能扫描。",
+]
+limits = [
+  "固件 blob（bdwlan*）还没从本机固件里取。",
+]
+next_action = [
+  "跳过。",
+]
+
+# ---------------------------------------------------------------------------
+[[area]]
+id = "audio"
+status = "planned"
+evidence = []
+components = []
+paths = ["package/**"]
+inputs = [
+  "AW88262 四颗 smartPA（I2C @ qupv3_se3 0x98c000，地址 0x30..0x33，复位 GPIO109）——取自 dby 厂商 dts 的 BOM 记录，本板需核对。",
+  "WCD9380（SoundWire）音频 codec + 四颗 smart PA，TDM 接 ADSP；RT8555 是背光，不是音频 codec。DTS 写 AW88261 @ i2c1 0x36/0x37 + i2c3 0x34/0x35，旧 /sys 取证写 AW88262 @ i2c-3 0x30-0x33，待真机复核。",
+]
+configuration = [
+  "首批完全不启用音频：XNU 没有 ASoC，需要 AppleARMIISDevice 子类 + audio-data,<role> 节点才能匹配 AppleEmbeddedAudio。",
+]
+procedure = [
+  "先 I2C 探测四颗 PA 的 version 寄存器，确认 BOM；再走 APR/ADSP 通道。",
+]
+findings = [
+  "整个 SM8250 设备列表里没有一台有音频组件；唯一的 PaganiAudio/PaganiSpeaker 在 SM8750 上。这块没有先例。",
+  "WCD9380/SoundWire 与 AW88261 的初始化可以搬，但 ADSP/APR/AFE 那套要重建。",
+]
+completion = [
+  "能播放一段 PCM，扬声器出声，音量可控。",
+]
+limits = [
+  "没有任何可抄的 SM8250 音频实现。",
+]
+next_action = [
+  "排在最后；先确认 PA 的 BOM 是不是 AW88262。",
+]
+
+# ---------------------------------------------------------------------------
+[[area]]
+id = "power"
+status = "planned"
+evidence = []
+components = []
+paths = ["package/**", "board.toml"]
+inputs = [
+  "PM8150/PM8150B/PM8150L（SPMI），充电走 SMB5。",
+  "dby 的 DbyBattery 记录（gen4 电量计 + SMB5 充电状态，纯读路径）可作为结构参考。",
+]
+configuration = [
+  "首批不启用电池/充电服务；panic_on_crash_disabled=1 只保证守护进程崩了还能读串口。",
+]
+procedure = [
+  "先只读 MSOC/VBAT/IBAT 与 USBIN 在位，确认 SPMI 通道 ownership。",
+]
+findings = [
+  "SPMI 写通道要先查 ownership 表的 write_ee 是否等于本 EE，不等就是 EPERM——dby 是这么处理的。",
+]
+completion = [
+  "IOPMPowerSource 发布，电量与充电状态正确。",
+]
+limits = [
+  "充电配置改动风险高；没有真机前不碰任何写路径。",
+]
+next_action = [
+  "排在存储之后，因为电池服务依赖显示/日志通道。",
+]
+
+# ---------------------------------------------------------------------------
+[[area]]
+id = "packaging"
+status = "planned"
+evidence = []
+components = ["XnuPrelink", "DarwinBoot", "AppleKeyStoreState"]
+paths = ["configs/**", "scripts/**", "board.toml", "dts/**"]
+inputs = [
+  "payload 落 preload 前 208 MiB（1,468,006,400 B 分区的 15%）。",
+  "patch 里现有 ESP 只有 64 MiB FAT32、空闲 33.2 MiB，放不下 120 MiB 内核。",
+]
+configuration = [
+  "payload.volume = MRR_UESP，size_mib = 208，loader = firmware。",
+  "SimpleInit 侧新增 uxnu tag（by_gpt_name = preload），不动 esp tag，因为 esp 还被 linux 项引用。",
+]
+procedure = [
+  "生成 208 MiB FAT32（4 KiB 簇）→ 放 EFI/UniXNU 三件套 → fastboot flash preload → fastboot reboot recovery。",
+]
+findings = [
+  "preload 尾部 64 B 是 AVBf footer，vbmeta 在 1,467,658,240；覆盖前 208 MiB 不会碰它。",
+  "patch 的 ESP 里现有 Arch Linux 的 Image/initrd/dtb，改成整盘 FAT 会毁掉那个可启动系统——所以不选 patch。",
+]
+completion = [
+  "真机从 preload 卷读出 UniXNU 菜单；回滚只需重刷 9008 包里的 preload.img。",
+]
+limits = [
+  "kernel.macho / kernel.macho.adt 还不存在，现在的 payload 只能到菜单。",
+]
+next_action = [
+  "先刷只含 EFI 的 payload，验证 preload 这条链本身。",
+]
+
+# ---------------------------------------------------------------------------
+[[area]]
+id = "diagnostics"
+status = "planned"
+evidence = []
+components = []
+paths = ["board.toml", "scripts/**"]
+inputs = [
+  "串口：UART6；USB：DWC3（VID_0525&PID_A4A7 → COM27），当前只写不读。",
+  "kernel_args 里已经有 -v / serial=3 / debug=0x14e / -enable_kprintf_spam。",
+]
+configuration = [
+  "panic_screen = true；DT panic region 开着，但 /pram 节点上游不生成，所以 panic 证据走屏上文本而不是 RAM 区。",
+]
+procedure = [
+  "每轮刷写只改一个变量，读回同一组判读行（stage 计数、UFS probe、DISPLAY）。",
+]
+findings = [
+  "历史串口曾Write timeout；r21只有枚举和0字节采集，r22日志与双向查询已实机通过，见后续记录。",
+  "2026-12-04 r24仅刷preload成功并由用户确认进入锁屏：t366 Data=8GiB/resident155152384，copy/retired由6到23；259326字节USB采集无ENOSPC、无lsd/backboardd/SpringBoard/cryptexd非零退出。随后黑屏且短按无反应，USB描述符失败，记录终止SHA256=16134114c01f4d9b5629c2f7ff9ab66b6a2842a879fbb688854776c88f16cac9。最后reason5为主动黑帧非错误，不能断言没电或休眠；待用户充电重启恢复连接后查供电与息屏唤醒。更新docs/15和Windows记录明确锁屏突破与稳定性/触摸未完成边界。",
+  "r24最终完整构建/FAT回读及Windows SHA256通过：d229e42e63245768f7125eea9116dcc5be4d00b6662d198e833bb28a8718bc7e，208MiB。检查拦截构建.config缓存旧Data UUID，已仅同步该键并重建；最终新UUID/8GiB seed/644字节参数正确，EFI/信任缓存保留r23。补记docs/15构建与实机边界：r23至517秒监控运行后USB断开，r24待用户物理fastboot后仅刷preload，未宣称锁屏恢复。",
+  "2026-12-04 r23已实机采集：cryptexd正式退出说明反复为mkdirat errno28 No space left on device，copy/retired仍6，监控与USB持续运行。r24修改RamBlock以显式有预算的volatile模式支持8GiB真实seed，禁止该模式打开持久store；board添加1024MiB预算与r24标签、defconfig更新实测APFS UUID、BootProgress打印Data容量/常驻量。ASan/UBSan高地址/预算与4000次差分通过；更新组件README/中英文文档和docs/15-r24-data-capacity.md，无新硬件常量、未修改userdata。完整构建和实机待验。",
+  "r23响应用户要求直接通过USB排查停帧：新增有界CPU事件队列/正常线程USB排空；退出说明改读XNU内核OS_REASON kcdata，删除SIGABRT堆扫描，copyin移出exit_lock；真实异常寄存器及关键线程保存状态、显示/USB/背光摘要送USB。生产队列ASan/UBSan、完整内核构建/预链接和FAT回读通过，镜像sha256=0d6f6d13ace6f805507d5531857753c65c43529f2ace12f5d3c5c0173f12354d。新增tests、patch series、BootDiag文件并更新构建与board标签，为消除依赖照片和缺少正式退出原因的取证缺口；不修改本机USB/显示硬件参数。详见docs/14-r23-usb-process-evidence.md，待实机采集。",
+  "2026-12-03 23:24 r22仅刷preload，Sending4.577s/Writing1.104s均OKAY、退出0、reboot OKAY。Windows COM31实际收到7944字节内核日志，HELLO/PING/STATUS全部CRC有效OK，STATUS usb3/er0/rxo0/tx0/bp0/bo0/rej0，worker active且hook=0。更新docs/13-r22-cdc-resources.md和Windows进度记录以区分枚举与真实收发验收；证据.scratch/r22-usb-20261203-232434/，原始SHA256=ee7e8a078fa37111709acf9949ebc2349f7ef9588a0f1458471abb1d2c2ddb51。锁屏/持续显示未验收，早期vm_swap_create_file failed无errno不足以定停帧根因。",
+  "r22依据本机Linux ep0.c/gadget.c修正SET_CONFIGURATION非控制端点资源生命周期：停旧DMA、STARTCFG index2、按协商速度配置及分配后才启用。新增DTR/队列/已发送字节/FIFO只读状态和查询控制，PSCI保持0。39项模型及模块检查、独立编译审计、完整内核构建、最终镜像回读通过，sha256=8e86902d0ad67530968de26c403e301aac8f0683920d79881bde51bdd680e78f。check_xnu新增显式前置patch/unit与哈希记录，采用真实boot-progress的pe_kprintf前置后20项通过。更新docs/13-r22-cdc-resources.md和Windows采集/校验脚本用于记录r21照片及验证r22真实数据链路；刷入结果待追加。",
+  "2026-12-03 23:07至23:09 r21实机USB枚举通过：Windows COM31状态OK，USB VID1209/PID316D、序列MRRXNUUSBDEBUG。更新README和r21文档为实测结果；新增Windows只读采集脚本按VID/PID/序列匹配并保存原始字节与元数据。25秒打开采集无异常但0字节，未启用控制模式或发送命令，日志链路及屏幕停帧仍待验证。证据Windows .scratch/r21-usb-20261203-230858/，不能将另一个HS08未知设备混同本机。",
+  "2026-12-03 23:06 r21验证/刷入记录：39项模型与模块检查、独立编译/导入审计、真实完整XNU构建预链接通过；check_xnu darwin23 fixture因缺boot-progress前置补丁在pe_kprintf.c:59冲突，未通过。FAT回读拦截payload漏EFI后从r20原样补齐两份EFI，最终镜像sha256=bbf21bdc7119126ada9c7d2999828f2f074aca2ef65cbad5fc0604ff887596cb，回读参数/ADT/seed/trustcache/强符号通过。仅刷UDT6R21714000933 preload，Sending4.583s/Writing0.999s均OKAY、退出0，reboot OKAY。更新文档记录本机Linux实现的实际验证边界，USB枚举仍待实机验收；详见docs/12-r21-mrr-linux-usb.md及Windows roadmap/r21_mrr_linux_usb_reference.md。",
+  "r21按本机Linux consolidated-v12的DTB/驱动实现MrrUsb2.h：先USB块复位，再配置USB专属RCG、启用六路时钟、切UTMI、设DEVICE与初始化独立HS PHY；之后才安装私有DMA域。独立位掩码写回调限制GCC/PHY范围，故障保留原始地址读回且尽量保持USB块复位，不整机复位。模拟电源与RPMh XO仍继承固件，不声称完整冷启动。新增故障注入测试与MRR模型矩阵，状态页记录实际阶段；详见docs/12-r21-mrr-linux-usb.md。修改用于修复实机qcom3时钟关闭及本机UTMI/PHY步骤缺失，构建/硬件结果待追加。",
+  "2026-12-03用户要求以H:/matepad-linux本机Linux项目为依据。重新校验consolidated-v12最终DTB sha256=6f6c6a4cc495f4eddff56a776584745f8671bd48994b9459a34ee67306ff7db1，回读六路USB时钟(14/173/7/178/175/190)、19.2MHz UTMI/200MHz master、0x088e3000 SNPS HS PHY和select-utmi-as-pipe-clk。当前XNU缺少Linux的完整时钟启动、QSCRATCH+8 UTMI替代及PHY初始化，不应以dby同模块替代本机适配。来源及顺序记录于Windows项目roadmap/r21_mrr_linux_usb_reference.md；此轮只读核对和记录，未改硬件驱动/刷机。",
+  "2026-12-03 r20照片1796308338660.jpg与1796308537283.jpg：USB phase5 err6 qcom3 core0 domain0/0 polls0，对照枚举为REFUSED/INHERITED_STATE_REFUSED/QusbClockOff。GDSC/BCR已过检查，前三个必需CBCR至少一个CLK_OFF；尚未读DWC3或安装DMA域，零值不能代表成功。需原始CBCR和固件交接依据才能确定恢复步骤。参考dby_w09同模块时钟恢复仅有声明无实现，不能直接照搬当修复。更新docs/11和Windows进度以保存实机证据，未生成/刷入新镜像。",
+  "2026-12-03 r19截图证明120秒系统仍运行，但目标CDC VID1209/PID316d未在Windows枚举。现存VID0000描述符错误在HS08，平板fastboot历史在HS10，不能归为同一设备。发现USB的boot_progress_persist消息被MRR弱空实现丢弃；r20接入强实现保留早期错误，并在真实线程调用qcom_usb_debug_get_status显示phase/error/qcom/domain/polls/trace。尚未取得USB硬件失败码，不能声称时钟/PHY/DMA任一为已证实根因。",
+  "内核 bootstrap 发生过 7 个 qcom_usb_debug_* 未定义符号：原因是 bsd_init 已开 XNU_QCOM_USB_DEBUG，而设备归档要等 bootstrap 后才生成；现固定 bootstrap=0、正式链接=1 并 force-load 归档。",
+  "2026-12-03 r7b 真机在 stage 1/2 色带后约 6 秒自动重启并回到 UniXNU 菜单，证明 _bsd_autoconf 已完整返回；NativeRamBlock start、packed seed 导入和 IOKit 匹配没有卡死。",
+  "r8 将 _load_init_program 内第 1 个 _mount（0xfffffff00bd0c3e8，native_owner_data_stage=2 后的 APFS Data mount）改为返回后复位探针；第 2 个 _mount 是 Owner Cache 路径，未修改。",
+  "r8 镜像 payload-mrr-w29-diag-data-mount-r8.img sha256=b49b8574b08760ae1759d0284b908d9eec54034af959034fb0e09d18f9013812；回读确认 DarwinBoot 位于 EFI/UniXNU、32 MiB packed seed 与原版 TrustCache 哈希不变，且无 ShengHidInput。",
+  "2026-12-03 14:13，r8 仅刷入 fastboot 序列 UDT6R21714000933 的 preload：发送 212992 KiB 与写入均 OKAY，随后 fastboot reboot OKAY；未写其他分区。",
+  "r8 真机在 stage 1/2 色带后自动重启并回到 UniXNU 菜单，证明 OwnerData APFS mount() 已返回；r6 静默卡点位于其后的 /private/var 查找、Data mount 校验、附加准备或 PID 1 路径。",
+  "r9 将 _load_init_program 内第 1 个 _vnode_lookup（0xfffffff00bd0c410，OwnerData 的 /private/var 查找）改为返回后复位探针；镜像 sha256=b99d667a4d6e3b6717cd03f38e5e56d6fdbb8e0b30be04582eb5e2b60af8a0d2，回读保护门全部通过。",
+  "r9 已仅刷入序列 UDT6R21714000933 的 preload：分区大小 0x57800000，发送 212992 KiB、写入和 reboot 均 OKAY；未写其他分区。",
+  "r9 真机在 stage 1/2 色带后自动重启，证明 OwnerData 的 vnode_lookup(\"/private/var\") 已返回；下一检查点选定 _load_init_program 内唯一的 _memorystatus_init_at_boot_snapshot 调用（0xfffffff00bd0c5cc）。",
+  "r10 将 _memorystatus_init_at_boot_snapshot 唯一调用（0xfffffff00bd0c5cc）改为返回后复位探针；镜像 payload-mrr-w29-diag-ownerdata-complete-r10.img sha256=d1c59107924d686547e81bb8b42cef80371250f72c4f325f179b2ade5634325d，回读保护门全部通过。",
+  "r10 已仅刷入序列 UDT6R21714000933 的 preload：分区大小 0x57800000，发送 212992 KiB、写入和 reboot 均 OKAY；未写其他分区。",
+  "r10 真机自动重启，证明整个内联 OwnerData 准备、错误门与 memorystatus_init_at_boot_snapshot 均已成功返回；当前卡点已推进到 PID 1/launchd exec 路径。",
+  "r11 将 _load_init_program_at_path 内真实的 ___mac_execve 调用（0xfffffff00bd0cac8）改为调用前立即复位；镜像 payload-mrr-w29-diag-before-launchd-exec-r11.img sha256=64cc98273137c625c75af893914130a0c70f9a0550a78fa6db906f67989d51c0，回读保护门全部通过。",
+  "r11 真机立即自动重启，证明 launchd 路径已完成参数 copyout、argv/envp 构造与安全令牌设置，并到达 ___mac_execve 调用门口。",
+  "r12 将 ___mac_execve 内唯一的 _exec_activate_image 调用（0xfffffff00bd0bc58）改为返回后复位探针；镜像 payload-mrr-w29-diag-exec-activate-r12.img sha256=d8239f9792ecffdd78ec0b2e0224f919d53c4c8ca2711f78492843059f9f93bd，回读保护门全部通过。",
+  "r12 已仅刷入序列 UDT6R21714000933 的 preload：分区大小 0x57800000，发送 212992 KiB、写入和 reboot 均 OKAY；未写其他分区。",
+  "r12 真机约 6 秒后自动重启，证明 launchd 的 exec_activate_image 已返回；下一检查点是仅在返回值为 0 时执行的 proc_exec_switch_task（call-site 0xfffffff00bd0bcd0）。",
+  "r13 将 ___mac_execve 内唯一的 proc_exec_switch_task 调用（0xfffffff00bd0bcd0）改为返回后复位探针；镜像 payload-mrr-w29-diag-exec-switch-r13.img sha256=28cb238e37b52d7bba4808defc849177597bf12b5ba883a38ea54b0203b3e46b，回读保护门全部通过。",
+  "r13 已仅刷入序列 UDT6R21714000933 的 preload：分区大小 0x57800000，发送 212992 KiB、写入和 reboot 均 OKAY；未写其他分区。",
+  "r13 真机再次自动重启；由于 proc_exec_switch_task 只在 exec_activate_image 返回 0 的成功分支执行，这证明 launchd 映像激活成功且新旧任务切换已返回。",
+  "用户要求停止逐个小调用推进；r14 直接跨到 bsd_ast 内 bsdinit_task 的返回点，该点位于完整 launchd exec、签名落地、task bank、旧任务回收、新线程唤醒及 exec 清理之后，紧邻 AST 返回用户态。",
+  "r14 镜像 payload-mrr-w29-diag-userspace-handoff-r14.img sha256=e324aa2259f52ac3f2adab1826eb688e95ce317b8d0bcae9e2bf62d618bb8ba6；将 bsd_ast 内唯一 bsdinit_task 调用 0xfffffff00bd2f570 改为返回后复位，回读 cave、ADT、seed、TrustCache、EFI 路径和无 ShengHidInput 全部通过。",
+  "r14 已仅刷入序列 UDT6R21714000933 的 preload，发送 212992 KiB、写入与 reboot 均 OKAY；真机自动重启，证明完整 bsdinit_task/load_init_program/launchd exec 后半段已返回并到达 AST 返回用户态前。",
+  "r15 在 sleh_synchronous 的用户态 Unix SVC 路径、current_cached_proc_cred_update 调用前设置立即复位；镜像 payload-mrr-w29-diag-first-user-svc-r15.img sha256=b5d084fc0c44c1bff8bb0eb64078719b8301f2fe99ee8d187122fa511812d0c9，回读保护门全部通过。",
+  "r15 已仅刷入 preload，发送 212992 KiB、写入与 reboot 均 OKAY；真机自动重启，证明 launchd 已获得 CPU、进入用户态并执行至少一个系统调用。内核启动、OwnerData、launchd exec 和用户态交接链已贯通。",
+  "2026-12-03：修复 legacy 显示对象的 Mach-O late-staging 后，XNU kernel DEVELOPMENT_ARM64_BCM2837 完整链接与 strip 通过；产物 mach.development.bcm2837.unstripped sha256=d9291ce0473ec6bbca04990222833063992f8136f85da428c5e49ce230789cf5，stripped kernel sha256=57e7659ca5176e322a24250970ff7037042707d9b412dc25401230c366e40a19。prelink 仅因 WSL 无法访问 Apple IPSW 远端而停止，非内核错误。",
+]
+completion = [
+  "能稳定读回 kprintf 全文，且每轮有 sha256 标记哪一份镜像。",
+]
+limits = [
+  "屏上文本是唯一可用通道，拍照判读有误差。",
+]
+next_action = [
+  "使用已缓存 21H461 TrustCache/seed 完成 payload，生成无 reset probe 正常运行版，只刷 preload；观察 GOP/AKS 接管与是否仍自动重启。",
+]
+
+# ---------------------------------------------------------------------------
+[[area]]
+id = "device-tree"
+status = "planned"
+evidence = []
+components = []
+paths = ["dts/**", "configs/**"]
+inputs = [
+  "SoC dtsi 提供的节点：gic、ufshc、ufsphy、gpu、gmu、gpu_smmu、qupv3_id_0。",
+]
+configuration = [
+  "板级只写 memory / cpu / ufs / ufsphy；其余带原因 disabled。",
+]
+procedure = [
+  "dtc 编译通过；devicetree.py 生成 ADT；dram 与 payload 一致性检查通过。",
+]
+findings = [
+  "静默省略节点会被当成「没有这个硬件」，带注释 disabled 才是可审计的——dby 的 dts 就是这么写的。",
+]
+completion = [
+  "ADT 里能看到 /arm-io/ufshc 与 8 个 cpu 节点。",
+]
+limits = [
+  "内存起始与 carveout 未取证；qupv3 引擎号未知。",
+]
+next_action = [
+  "拿到设备后 dump /proc/device-tree 作为对照。",
+]
+
+# ---------------------------------------------------------------------------
+[[area]]
+id = "device-facts"
+status = "planned"
+evidence = [
+  { kind = "source", reference = "docs/07-真机取证-20261129.md", result = "2026-11-29 串口只读取证：compatible 三串、memory 三段、UFS SMMU stream、三条 QUP I2C 总线与全部器件、面板型号与分辨率、GPIO 号" },
+]
+components = []
+paths = ["docs/07-真机取证-20261129.md", "tools/collect-device-facts.sh", "docs/04-未知项与风险.md"]
+inputs = [
+  "真机串口（USB gadget，COM27，115200 8N1，root）：内核 7.2.0-g9814fb2a88ea-dirty，hostname mrr-w29，设备树 model = Huawei MatePad Pro 10.8 2021 (MRR-W29 VA)。",
+  "compatible 原文：huawei,mrr-w29-va / huawei,mrr-w29 / qcom,sm8250。",
+  "memory@80000000/reg 三段 0x80000000+0x3BB00000、0xC0000000+0xC0000000、0x180000000+0x100000000，合计 0x2_00000000；/proc/iomem 共 8 段，最高 c0000000-27fffffff。",
+  "ufshc@1d84000/iommus：apps SMMU(0x15000000) 的 stream 0x0E0 与 0x4E0，掩码 0。",
+  "i2c-3=geniqup@9c0000/i2c@98c000（旧取证 AW882xx ×4 @0x30-0x33；内核树 DTS 改为 AW88261 ×2 @0x34/0x35，待复核）、i2c-1（DTS AW88261 ×2 @0x36/0x37）、i2c-11=geniqup@ac0000/i2c@a8c000（RT8555 #0 @0x31，enable GPIO10）、i2c-2=geniqup@9c0000/i2c@988000（RT8555 #1 @0x31，enable GPIO154）、i2c-13=geniqup@ac0000/i2c@a94000（GT7382 @0x5D）。",
+  "panel@0 = auo,otm1901a-mrr-w29，reset GPIO 75 高有效，双 DSI（dsi@ae94000 带 qcom,dual-dsi-mode，dsi@ae96000 为从链路），fb0 modes = U:1600x2560p-0。",
+  "面板时序不在设备树，在本机自研驱动 .scratch/panel-auo-otm1901a.c 与刷机顶层 dts/...-gravity-v10-radios.dts：1600x2560@60、pixel clock 322,884,480 Hz、htotal 2014、vtotal 2672、4 lane x 2 link。",
+]
+configuration = [
+  "board.toml：dram_size 与 dts memory reg 均改为真机实证值；native-ufs-stream 保留 0xe0/0x4e0 并标注为实测；chip_id 定为 207；adt.product 的 model 串改为 huawei,mrr-w29。",
+  "dts：compatible 改为厂商三串；内存注释记录三段 + 69 MiB 洞与 ADT 单段要求的冲突；文件尾部新增「已取证的外设事实」只读附录，不新增引用主线 supply phandle 的节点。",
+]
+procedure = [
+  "只读取证：serial-root.ps1 -Cmd \"grep -i 'System RAM' /proc/iomem; od -An -tx4 /proc/device-tree/memory@80000000/reg; base64 -w0 /proc/device-tree/compatible\"。",
+  "I2C 取证：ls /sys/bus/i2c/devices、grep -H . /sys/bus/i2c/devices/*/name、readlink -f /sys/bus/i2c/devices/i2c-{3,11,13}/of_node。",
+  "复核：python3 scripts/porting-record.py check --device ../UniXNU-mrr_w29；dtc -I dts -O dtb -i <sm8250-common>/dts dts/mrr_w29.dts。",
+]
+findings = [
+  "设备树给的内存是三段，ADT 交接只收一个连续 reg：dram_size 校验能过，但 XNU 会把 0x9C000000 的 GOP 帧缓冲与 0xBBB00000 起的 69 MiB 固件洞当普通内存。可选缓解是 owned_memory_excluded_ranges，但本 profile 的 XNU 不读该属性，故未启用。",
+  "ShengHidInput 的目录依赖写死 ShengNovatekTouch，本板 GT7382 即使地址已知也进不了 HID 层——这是组件层结论，和取证无关。",
+  "两颗 RT8555 的 enable 分别在 GPIO10/GPIO154（高有效）、地址都是 0x31、10 位亮度 0..910；旧记录误把 KTZ8866 当背光、把 RT8555 当偏压，已按真机 i2cdetect/i2cget 与 mrr_rt8555 模块改正。",
+  "面板时序不在 DT：panel@0 无 display-timings，时序在内核面板驱动源码里；设备上没有完整源码树（/lib/modules/kernel 仅少量 out-of-tree 驱动）。",
+]
+completion = [
+  "六个 TODO 里四个闭环（chip_id、内存、UFS stream、触摸引擎号），两个明确阻塞项（面板时序、root UUID）已记录来源与获取路径。",
+]
+limits = [
+  "六项 TODO 里只剩 root（Data 卷）UUID 未解决，它需要 Data seed（--data-ramdisk）产出后才能填 root_match_volume_uuid。",
+  "所有取证都是只读，未验证任何写入路径（fastboot flash preload 仍未在真机实测）。",
+]
+next_action = [
+  "从建这颗 Arch 内核的源码仓取 panel-mrr-w29 驱动的时序常量；同时准备 Data seed 以产出 root UUID。",
+]

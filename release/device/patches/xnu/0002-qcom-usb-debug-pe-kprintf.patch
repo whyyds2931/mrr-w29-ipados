@@ -1,0 +1,129 @@
+diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
+index 65144c7..ad560ce 100644
+--- a/pexpert/arm/pe_kprintf.c
++++ b/pexpert/arm/pe_kprintf.c
+@@ -12,11 +12,19 @@
+ #include <kern/simple_lock.h>
+ #include <os/log_private.h>
+ #include <libkern/section_keywords.h>
++#if XNU_QCOM_USB_DEBUG
++#include <QcomXnuUsbDebug.h>
++#endif
+ 
+ /* Globals */
+ typedef void (*PE_kputc_t)(char);
+ SECURITY_READ_ONLY_LATE(PE_kputc_t) PE_kputc;
+ 
++#if XNU_QCOM_USB_DEBUG
++/* Whether verbose output was requested before a sink existed. */
++static bool qcom_usb_debug_kprintf_requested;
++#endif
++
+ // disable_serial_output disables kprintf() *and* unbuffered panic output.
+ SECURITY_READ_ONLY_LATE(bool) disable_serial_output = true;
+ // disable_kprintf_output only disables kprintf().
+@@ -30,6 +38,36 @@ static SIMPLE_LOCK_DECLARE(kprintf_lock, 0);
+ 
+ static void serial_putc_crlf(char c);
+ 
++#if XNU_QCOM_USB_DEBUG
++/* kprintf reaches the console through _doprnt_log(..., PE_kputc, ...), which
++ * bypasses _cnputs, so this hook is kprintf's only USB copy.  There is exactly
++ * one case where the byte is already on USB: this patch tees inside _cnputs,
++ * and console_write_unbuffered is a thin wrapper over _cnputs.  Every other
++ * PE_kputc value -- serial_putc_crlf, boot_progress_putc, or NULL -- owns the
++ * byte elsewhere but not in USB, so the byte is teed here.
++ */
++static bool
++qcom_usb_pe_kputc_owns_usb_byte(void)
++{
++	return PE_kputc != console_write_unbuffered;
++}
++
++static void
++qcom_usb_tee(char c)
++{
++	if (PE_kputc && qcom_usb_pe_kputc_owns_usb_byte()) {
++		qcom_usb_debug_putc(c);
++	}
++	if (PE_kputc) {
++		PE_kputc(c);
++	}
++}
++#define QCOM_USB_DEBUG_KPRINTF_PUTC qcom_usb_tee
++#else
++#define QCOM_USB_DEBUG_KPRINTF_PUTC PE_kputc
++#endif
++
++
+ __startup_func
+ static void
+ PE_init_kprintf_config(void)
+@@ -50,6 +88,14 @@ PE_init_kprintf_config(void)
+ 		disable_kprintf_output = false;
+ 	}
+ #endif
++#if XNU_QCOM_USB_DEBUG
++	/* This board passes -v, so debug=0x14e sets DB_KPRT and kprintf is on.
++	 * Defer the decision until PE_init_kprintf has a sink to write to; the
++	 * sink's CPU backlog needs no scheduler and is safe from the first byte.
++	 */
++	qcom_usb_debug_kprintf_requested = !disable_kprintf_output;
++	disable_kprintf_output = true;
++#endif
+ }
+ // Do this early, so other code can depend on whether kprintf is enabled.
+ STARTUP(TUNABLES, STARTUP_RANK_LAST, PE_init_kprintf_config);
+@@ -58,6 +104,22 @@ __startup_func
+ static void
+ PE_init_kprintf(void)
+ {
++#if XNU_QCOM_USB_DEBUG
++	/* This STARTUP is the first point on this board where the module may
++	 * touch its controller: arm_init.c has already called arm_vm_init() and
++	 * serial_init(), and console_io_allowed() still panics in
++	 * interrupt-disabled context until STARTUP_SUB_EARLY_BOOT.
++	 *
++	 * Both steps run before the boot-progress branch below, because
++	 * zzz-boot-progress.patch makes that branch return early.  That patch's
++	 * line is left byte-identical; this port only has to run first.
++	 *
++	 * A refused initialization costs one banner line: the previous PE_kputc
++	 * value stays in place and nothing else changes.
++	 */
++	const bool qcom_usb_ready = qcom_usb_debug_init();
++	disable_kprintf_output = !qcom_usb_debug_kprintf_requested;
++#endif
+ 	if (serial_init()) {
+ 		PE_kputc = serial_putc_crlf;
+ 	} else {
+@@ -68,6 +130,11 @@ PE_init_kprintf(void)
+ 		 */
+ 		PE_kputc = console_write_unbuffered;
+ 	}
++#if XNU_QCOM_USB_DEBUG
++	if (qcom_usb_ready) {
++		PE_kputc = qcom_usb_debug_putc;
++	}
++#endif
+ }
+ STARTUP(KPRINTF, STARTUP_RANK_FIRST, PE_init_kprintf);
+ 
+@@ -78,7 +145,7 @@ _kprintf(const char *format, ...)
+ 	va_list         listp;
+ 
+ 	va_start(listp, format);
+-	_doprnt_log(format, &listp, PE_kputc, 16);
++	_doprnt_log(format, &listp, QCOM_USB_DEBUG_KPRINTF_PUTC, 16);
+ 	va_end(listp);
+ }
+ #define MP_DEBUG_KPRINTF(x...)  _kprintf(x)
+@@ -121,7 +188,7 @@ kprintf(const char *fmt, ...)
+ 			cpu_last_locked = cpu_number();
+ 		}
+ 
+-		_doprnt_log(fmt, &listp, PE_kputc, 16);
++		_doprnt_log(fmt, &listp, QCOM_USB_DEBUG_KPRINTF_PUTC, 16);
+ 
+ 		simple_unlock(&kprintf_lock);
+ 

@@ -1,0 +1,10 @@
+# 需要从本机固件中取出的文件与来源分区。哈希在第一次真机取证后填，不猜。
+#
+# 来源：本机 HarmonyOS 固件（MRR-W29 3.0.0.300 C00E200）与 9008 整包备份。
+#
+# TODO: 逐条填 "path|partition|sha256"
+# - UFS 控制器/PHY 固件：无（QMP PHY 不需要 blob，和 dby 一致）
+# - Adreno 650 固件：a650_sqe.fw / a650_gmu.bin —— 等 A650 组件存在再取（GPU 未移植）
+# - 触摸 GT7382：固件是否内嵌于 IC 未知；Goodix 通常由主机上传 config，
+#   需要厂商 dts 的 firmware-name 与 /vendor/firmware 的实际文件名
+# - Wi-Fi/BT：QCA6390 的 bdwlan*/bdwlanb*、BT 的 .bin —— 阶段 5 才用

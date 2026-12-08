@@ -1,0 +1,12 @@
+{
+  "recorded_at": "2026-12-05T11:26:15.6948416+08:00",
+  "image_tag": "mrr-r44-scanout",
+  "user_observation": "Screen lit and touch remains usable after USB replug",
+  "collect_error": "CDC did not attach within 15 seconds",
+  "device_instance": "USB\\VID_0000&PID_0002\\5&1932DDEF&0&10",
+  "problem_code": 43,
+  "last_arrival": "2026-12-05 11:21:56",
+  "windows_restart_result": "pnputil /restart-device: Access is denied",
+  "other_failed_device": "HS08 last arrival 2026-12-03; not restarted",
+  "diagnosis": "USB descriptor enumeration failure; tablet-wide hang not supported by user observation; device-side cause not yet confirmed"
+}

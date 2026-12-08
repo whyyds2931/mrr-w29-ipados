@@ -1,0 +1,41 @@
+{
+  "root": "/home/whyyds/ipados-research/reference-r42/UniXNU",
+  "kernel_reused": "r41",
+  "mesa_pin": "85fda3b36405bcaea8bffc64aa4f2651dc90770d",
+  "mesa_patches": [
+    "patches/mesa/freedreno-tools-nir.patch",
+    "patches/mesa/ir3-darwin-build-id.patch",
+    "patches/mesa/ir3-portable-asm-roundtrip.patch",
+    "patches/mesa/offline-adreno-compiler-probe.patch",
+    "patches/mesa/turnip-darwin-kmd.patch",
+    "patches/mesa/turnip-graphics-cache-feedback.patch",
+    "patches/mesa/turnip-empty-scissor.patch",
+    "patches/mesa/turnip-builtin-shader-pack.patch",
+    "patches/mesa/turnip-host-import-images.patch",
+    "patches/mesa/turnip-render-mode-for-attachment-memory.patch",
+    "patches/mesa/turnip-gmem-mutable-swap.patch",
+    "patches/mesa/turnip-current-queue-priorities.patch",
+    "patches/mesa/turnip-frame-diagnostics.patch",
+    "patches/mesa/turnip-transient-attachments-in-gmem.patch",
+    "patches/mesa/turnip-gmem-swap-trace.patch",
+    "patches/mesa/turnip-thread-render-mode.patch",
+    "patches/mesa/turnip-gmem-memory-side-swap.patch",
+    "patches/mesa/turnip-darwin-submit-cuts.patch",
+    "patches/mesa/turnip-render-mode-turns.patch",
+    "patches/mesa/turnip-darwin-bo-retire-safe.patch"
+  ],
+  "host_recipe_files": {
+    "scripts/build-turnip-darwin.py": "a4e98affddf50faeba75b29e0c32dbc7c54db91dc127a36d0476d1f8c98876e8",
+    "scripts/build-adreno-metal-plugin.py": "1d691dc9c54cd8a663e2fffbd2bde625a975e85270ac46f91e0f4d3e926bb953",
+    "scripts/build-adreno-metal-bridge.py": "dcae1213c44886dadb45618562a15f42bd80c52e2391e610201de298108177e2",
+    "scripts/gen-turnip-smoke-shaders.py": "2369eb6f96360bd3d1358b3c59d8c22b84dbce60807acc3b4b20f089a843067d",
+    "scripts/make-owner-trust-bundle.py": "be22507e1745e31f85cef1d917fc1a8a664a51d9b2a7c53944072d0cb6ed148e"
+  },
+  "abi_headers": {
+    "NativeAdrenoABI.h": "d1c8a27d6e61787073c2c56a779ff4d5c43d86f2d23ac0c0fba0368af8dcdeae",
+    "NativeAdrenoClient.h": "ac6a35c5b2e3080655cdf41870f0d0551d0961b773192f7adf2effe283f5e7aa"
+  },
+  "gop_wire_header_sha256": "c2dc30e003045211fb6107ad783f750ce41ca1906738a1c899e7dc7b980829d0",
+  "plugin_worktree_diff_sha256": "fdcf5ce70fa8336d210d7c5cef52499140175e55399b764162db50c61ceea67a",
+  "mrr_failure_header_sha256": "2c163cc05ef483c04909235e9a0f87ae4f58a76968d4fb5af0a9d88fa8028172"
+}

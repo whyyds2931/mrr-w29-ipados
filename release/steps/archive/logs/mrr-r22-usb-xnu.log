@@ -1,0 +1,14 @@
+Traceback (most recent call last):
+  File "/home/whyyds/ipados-research/repos/UniXNU-mrr_w29/package/QcomXnuUsbDebug/tests/check_xnu.py", line 148, in <module>
+    main()
+  File "/home/whyyds/ipados-research/repos/UniXNU-mrr_w29/package/QcomXnuUsbDebug/tests/check_xnu.py", line 66, in main
+    run(['git', 'apply', '--check', *include, patch], tree)
+  File "/home/whyyds/ipados-research/repos/UniXNU-mrr_w29/package/QcomXnuUsbDebug/tests/check_xnu.py", line 27, in run
+    return subprocess.check_output([str(a) for a in argv], cwd=cwd, stderr=subprocess.STDOUT)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/subprocess.py", line 465, in check_output
+    return run(*popenargs, stdout=PIPE, timeout=timeout, check=True,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/subprocess.py", line 569, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['git', 'apply', '--check', '--include=pexpert/arm/pe_kprintf.c', '--include=osfmk/kern/debug.c', '--include=osfmk/kern/printf.c', '--include=osfmk/console/serial_console.c', '--include=osfmk/console/serial_general.c', '--include=bsd/kern/bsd_init.c', '/home/whyyds/ipados-research/repos/UniXNU/patches/xnu/zzz-boot-progress.patch']' returned non-zero exit status 1.

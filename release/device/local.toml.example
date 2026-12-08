@@ -1,0 +1,7 @@
+# 复制成 local.toml（被 .gitignore 忽略），只放本机路径，不放任何硬件取值。
+[paths]
+# kernel = "/home/user/src/kernel"
+# xnu = "/home/user/src/xnu"
+
+[build]
+# jobs = 16

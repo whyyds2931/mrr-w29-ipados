@@ -1,0 +1,6 @@
+{
+  "GpuScanoutPresenter.h": "a82f850fcf0368ec1ef6e832b28b5eb9f4c0896b5ba62d2cbed2417c9a3e5eb3",
+  "GpuScanoutClient.h": "6b944c6b0679ffd3046eb7b8c95ecf64dce017fb41c0eb53286af509ce2b4cea",
+  "NativeMetalBridgePhase.h": "8a72f020131cb996dd6288e03b84d8221495a4f8583279e811c679ba8abeeca8",
+  "shaders/scanout_opaque4.ll": "6afddfa415a95db4c4855ea66175987f54b315b2a4b38b19c6eebc3464a9b54e"
+}

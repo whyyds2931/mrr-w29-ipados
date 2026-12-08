@@ -1,0 +1,3 @@
+# arch:../../../patches/xnu/zzz-boot-progress.patch (disabled: CONFIG_XNU_BOOT_PROGRESS=0; hunk needs XNU_SHENG_PMGR block)
+component:XnuPrelink/patches/xnu-10063.141.1-security-init.patch
+component:XnuPrelink/patches/xnu-10063.141.1-sparse-index.patch

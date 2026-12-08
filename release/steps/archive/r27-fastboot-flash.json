@@ -1,0 +1,38 @@
+[
+  {
+    "args": [
+      "devices"
+    ],
+    "returncode": 0,
+    "stdout": "UDT6R21714000933\t fastboot\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "getvar",
+      "product"
+    ],
+    "returncode": 0,
+    "stdout": "",
+    "stderr": "product: kona\nFinished. Total time: 0.005s\n"
+  },
+  {
+    "args": [
+      "getvar",
+      "partition-size:preload"
+    ],
+    "returncode": 0,
+    "stdout": "",
+    "stderr": "partition-size:preload:  0x57800000\nFinished. Total time: 0.002s\n"
+  },
+  {
+    "args": [
+      "flash",
+      "preload",
+      "H:\\matepad-linux\\out\\ipados-r1\\payload-mrr-w29-touch-clock-r27.img"
+    ],
+    "returncode": 0,
+    "stdout": "",
+    "stderr": "Fetching super (offset=0, size=100000)             FAILED (fetch:super:0x00000000:0x00100000 request failed: remote: 'unknown command')\nFailed to fetch first 1048576 bytes of super partition\nSending 'preload' (212992 KB)                      OKAY [  4.594s]\nWriting 'preload'                                  OKAY [  1.172s]\nFinished. Total time: 5.899s\n"
+  }
+]

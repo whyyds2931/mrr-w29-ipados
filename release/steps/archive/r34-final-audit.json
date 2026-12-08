@@ -1,0 +1,68 @@
+{
+  "image": "/mnt/h/matepad-linux/out/ipados-r1/payload-mrr-w29-a650-metal-r34-fixed.img",
+  "sha256": "a6b73be573d4a30bafde35031bedc6c272316f37e8c97cbe4efb88e97403dce6",
+  "bytes": 218103808,
+  "files": {
+    "Payloads/kernel.macho": "f74693126e36ac055b81d4a7e0126aa1042f67dcbc68b1bad777e7d8a28bad3b",
+    "Payloads/kernel.macho.adt": "3c45d1b5ec3af0cd7356b22958322ab9fca32a12ed907f49c41e22211529e418",
+    "Payloads/kernel.macho.trustcache": "775f73fc31d86eda83c78c10b4111436d31c493f99eb9c271c025e753b8e7d5c",
+    "Payloads/kernel.macho.gpuaddon": "3c3e571881e52d215791704dc286d8b1dbae336fa901b2e25f4c57a38e407ed0",
+    "Payloads/scratch-data.img": "16975fb5fc39b2d99922d0a426ca219708c2b8c4a709f5bd26eac6e30a0bf946",
+    "UNIXNU.EFI": "f270e93a801836a7b42f0ecec6af9dac2e9c9b884abdb5529e5d8b18ed998ee9",
+    "DarwinBoot.efi": "a3c32dead8e6d1d53e9ea767728e004bf6b20d6886672169c4c316d47ece257a",
+    "MrrButtonsDxe.efi": "167f5808dd12060eca614e84458d33f0ddd1b63b11b517bf996e0cc8f304fb1f"
+  },
+  "config_sha256": "3c4e368cefa72256f052d31ed933d643979474d60023dbce3c4050ce77b9cceb",
+  "kernel_args": "-v serial=3 debug=0x14e -enable_kprintf_spam qcom-usb-debug=1 qcom-usb-ctl=1 native-ufs-root=1 sheng-pmgr=2 native-ufs-stream=0xe0 native-ufs-stream2=0x4e0 offline-mobile-graphics-load=1 offline-legacy-register=1 offline-legacy-gop=1 offline-legacy-validate=1 offline-legacy-unit-scale=2 offline-legacy-pm=1 offline-legacy-transfer=1 offline-legacy-cpu-present=1 offline-legacy-phase=4 offline-mobile-graphics-client=1 offline-key-events=1 sheng-aks=1 mrr-bl=1 mrr-touch=1 pipa-gpu=12 pipa-gpu-perf=7 pipa-ddr-vote=0 fb-wc=1 gpu-addon=1 fb-gpu=1 boot-progress=2 boot-diag-resume=15 sheng-build-tag=mrr-r34-a650-metal mrr-uefi-diag=1 ram-data-volatile-mib=1024 sheng-smp=1 armcpu-spi-ipi=1 armcpu-self-ipi=1 -apfs_shared_datavolume panic_on_crash_disabled=1",
+  "args_bytes": 756,
+  "args_with_runtime_max": 915,
+  "adt_gpuaddon_placeholder": true,
+  "addon_entries": {
+    "addons/NativeAdrenoMetal.bundle/Info.plist": {
+      "size": 622,
+      "mode": "0o644",
+      "sha256": "fcc04e4436cf7b0d1400b6f3867e61d334870fe28622124ccfbcfbff41c0a046",
+      "plist": {
+        "CFBundleExecutable": "NativeAdrenoMetal",
+        "CFBundleIdentifier": "org.blu-sharky.NativeAdrenoMetal",
+        "CFBundlePackageType": "BNDL",
+        "CFBundleShortVersionString": "1",
+        "CFBundleVersion": "1",
+        "MinimumOSVersion": "17.0",
+        "NSPrincipalClass": "NativeAdrenoMetalDevice"
+      }
+    },
+    "addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal": {
+      "size": 11868448,
+      "mode": "0o755",
+      "sha256": "ecebee1bdebcd0992af155c78be77e4d78ec2432fdc15dd94e5c0a0a4bf22996",
+      "verified_code_directories": [
+        "e5e13e2ab644d6cf065d15a774f093ea4d972daf"
+      ]
+    },
+    "addons/NativeAdrenoMetal.bundle/_CodeSignature/CodeResources": {
+      "size": 2256,
+      "mode": "0o644",
+      "sha256": "09fbda586ea73f36d4af15ecd574da1d06b5fa63fce021f321a32be864c21f1d"
+    },
+    "addons/NativeAdrenoMetal.bundle/gpu-build.json": {
+      "size": 2562,
+      "mode": "0o644",
+      "sha256": "aac406ac413cd53793df0358aef397e3872706e5880a0466ab7211d777e1b833"
+    },
+    "addons/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib": {
+      "size": 17316000,
+      "mode": "0o755",
+      "sha256": "9cdcf0935717a4d13446f6afea3d28ab7677df5a4f156351a7b348ab47911b9d",
+      "verified_code_directories": [
+        "b7c3e4916f77c2329b3744ebee0dff8a505ea547"
+      ]
+    },
+    "addons/NativeAdrenoMetal.publish": {
+      "size": 2,
+      "mode": "0o644",
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    }
+  },
+  "hardware_acceleration_verified": false
+}

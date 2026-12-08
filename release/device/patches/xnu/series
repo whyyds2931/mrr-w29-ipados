@@ -1,0 +1,11 @@
+# MRR-W29 设备层 XNU 补丁序列（在 arch:soc:os: 之后应用）
+#
+# 2026-11-30 QcomXnuUsbDebug: DWC3 设备模式 CDC 控制台 + 正常线程 worker。
+# 目标 xnu-10063.141.1 / d8b8029（darwin23）。补丁 0001 已按本仓 stock
+# pe_kprintf.c 重排，不再依赖 zzz-boot-progress.patch 的 boot_progress 分支。
+### AMFI 需要 ApplePMGRNub；CONFIG_XNU_SHENG_PMGR 只负责编译开关，
+### 这条主仓补丁才会在 bsd_init 中实际调用已链接的 sheng_pmgr_run()。
+arch:../../../patches/xnu/sheng-platform-power.patch
+0001-qcom-usb-debug-console.patch
+0002-qcom-usb-debug-pe-kprintf.patch
+0003-qcom-usb-debug-worker.patch

@@ -1,0 +1,12 @@
+Traceback (most recent call last):
+  File "/home/whyyds/ipados-research/repos/UniXNU-mrr_w29/package/QcomXnuUsbDebug/tests/check_xnu.py", line 133, in <module>
+    main()
+  File "/home/whyyds/ipados-research/repos/UniXNU-mrr_w29/package/QcomXnuUsbDebug/tests/check_xnu.py", line 75, in main
+    checks['check-clean'] = patches.operate(tree, a.profile, 'check')['state_before']
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/whyyds/ipados-research/repos/UniXNU-mrr_w29/package/QcomXnuUsbDebug/scripts/xnu_patches.py", line 85, in operate
+    raise ValueError('patch set is not ready: ' + state + '\n' + forward.stderr)
+ValueError: patch set is not ready: conflict-or-mixed
+error: patch failed: pexpert/arm/pe_kprintf.c:59
+error: pexpert/arm/pe_kprintf.c: patch does not apply
+
