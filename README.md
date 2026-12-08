@@ -28,7 +28,7 @@
 
 ## 刷入
 
-镜像不走 git（208 MiB 超 GitHub 单文件上限），在 **Releases** 里下载 `payload-mrr-w29-r44-final.img`。
+镜像不走 git（208 MiB 超 GitHub 单文件上限），在 **[Releases › r44](https://github.com/whyyds2931/mrr-w29-ipados/releases/tag/r44)** 里下载 `payload-mrr-w29-r44-final.img`。
 
 ```bash
 fastboot -s <序列号> flash preload payload-mrr-w29-r44-final.img

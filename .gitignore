@@ -19,5 +19,4 @@ desktop.ini
 *~
 
 # 本地临时
-.scratch/*.png
-.scratch/*.jpg
+.scratch/
